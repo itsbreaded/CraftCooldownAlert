@@ -1,0 +1,81 @@
+name: Update file metadata
+
+# Edit an already-uploaded CurseForge file (changelog, display name, release type)
+# without re-uploading it. The release workflow only writes a changelog from commit
+# subjects; use this when the generated one needs player-facing prose.
+
+on:
+  workflow_dispatch:
+    inputs:
+      file_id:
+        description: CurseForge file ID to update (from the upload step log, {"id": ...})
+        required: true
+      changelog_file:
+        description: Path in this repo to the markdown changelog to apply
+        required: true
+        default: changelog.md
+      display_name:
+        description: Optional display name, e.g. "CraftCooldownAlert 2.1.0"
+        required: false
+      release_type:
+        description: Optional release type override
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  CF_PROJECT_ID: ${{ vars.CF_PROJECT_ID || '1876267' }}
+
+jobs:
+  update-file:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Update file metadata
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          FILE_ID: ${{ inputs.file_id }}
+          CHANGELOG_FILE: ${{ inputs.changelog_file }}
+          DISPLAY_NAME: ${{ inputs.display_name }}
+          RELEASE_TYPE: ${{ inputs.release_type }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CF_API_TOKEN" ]; then
+            echo "::error::Repository secret CF_API_TOKEN is not set."
+            exit 1
+          fi
+          if [ ! -f "$CHANGELOG_FILE" ]; then
+            echo "::error::Changelog file '$CHANGELOG_FILE' does not exist in the tag/ref being run."
+            exit 1
+          fi
+
+          metadata=$(jq -n \
+            --argjson id "$FILE_ID" \
+            --rawfile changelog "$CHANGELOG_FILE" \
+            --arg name "$DISPLAY_NAME" \
+            --arg type "$RELEASE_TYPE" \
+            '{fileID: $id, changelog: $changelog, changelogType: "markdown"}
+             + (if $name != "" then {displayName: $name} else {} end)
+             + (if $type != "" then {releaseType: $type} else {} end)')
+          echo "CurseForge metadata:"
+          echo "$metadata"
+
+          status=$(curl -sS -o response.txt -w '%{http_code}' \
+            -X POST "https://wow.curseforge.com/api/projects/${CF_PROJECT_ID}/update-file" \
+            -H "X-Api-Token: ${CF_API_TOKEN}" \
+            --form-string "metadata=${metadata}") || status=000
+          echo "HTTP ${status}"
+          cat response.txt || true
+          echo
+          if [ "$status" != 200 ]; then
+            echo "::error::CurseForge answered HTTP ${status}."
+            exit 1
+          fi
+          echo "CurseForge updated file ${FILE_ID} on project ${CF_PROJECT_ID}."

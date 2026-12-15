@@ -62,7 +62,7 @@ jobs:
           {
             echo "## CraftCooldownAlert ${VERSION}"
             echo
-            git log --no-merges --pretty='- %s' "$RANGE"
+            git log --no-merges --pretty='- %s' "$RANGE" -- '*.lua' 'CraftCooldownAlert.toc'
           } > changelog.md
           cat changelog.md
 
