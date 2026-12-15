@@ -32,9 +32,27 @@ git tag --list "v<next-version>*"      # must be empty; never re-use or move a p
 
 Confirm `## Interface: 16001` (Forever 1.60.1) is still correct and that `## X-Curse-Project-ID: 1876267` is present. Confirm `gh auth status` works.
 
-### 2. Pick the version
+### 2. Derive the version (do not ask)
 
-Ask the user if they did not state one. TOC `## Version:` is the single source of truth; keep it consistent with the tag.
+Only stop to ask if the change set mixes a breaking change *and* a new feature in a way that makes the bump genuinely ambiguous, or if
+`git describe` finds no previous tag. Otherwise infer the bump from the commits and diff since the last tag, state the reasoning, and proceed:
+
+| Bump | When | Evidence to look for |
+|---|---|---|
+| **major** | Breaking change for existing users | SavedVariables keys renamed/removed (`CraftCooldownAlertDB`, `CraftCooldownAlertShared`), a slash command or settings option removed, stored timestamps/schema reinterpreted, `## Interface` raised to an incompatible client |
+| **minor** | Any new player-visible capability | New tab/panel, new command or argument, new tracked cooldown source, new option, new alert channel/behavior switch |
+| **patch** | Fixes, wording, metadata only | Bug fixes, tooltips/copy, TOC notes, workflow/CI, README, refactors with no behavior change |
+
+Rules:
+
+- Pick the highest applicable level: one breaking change makes it major even if it also adds features; one feature makes it minor even if it also fixes bugs.
+- This repo bumps on user-visible capability, not on commit count: `f1ee883` added cross-character tracking *and* combat suppression → `2.1.0`.
+- Never infer a prerelease (`-beta1`) on your own: stay on a stable increment unless the user asked for a beta or the previous tag was itself a prerelease.
+- If the working tree is still dirty with unfinished work, do not invent a version for it - that is a commit question, not a release question.
+
+Then write the derived version into `## Version:` in `CraftCooldownAlert.toc`; the TOC remains the single source of truth and must match the tag.
+
+Report the inference explicitly in the final summary, e.g. `2.1.2 (patch): commits since v2.1.1 are bugfixes in CraftCooldownAlert_UI.lua, no new options or SavedVariables changes`.
 
 ### 3. Bump and commit
 
