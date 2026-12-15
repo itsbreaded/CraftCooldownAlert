@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  CF_PROJECT_ID: ${{ vars.CF_PROJECT_ID || '1861224' }}
+  CF_PROJECT_ID: ${{ vars.CF_PROJECT_ID || '1876267' }}
   FOREVER_GAME_VERSION: ${{ vars.FOREVER_GAME_VERSION || '1.60.1' }}
 
 jobs:
