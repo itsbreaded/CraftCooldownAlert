@@ -1,0 +1,58 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Validate tag against TOC
+        run: |
+          set -euo pipefail
+          TOC_VERSION=$(grep -m1 '^## Version:' CraftCooldownAlert.toc | sed 's/^## Version:[[:space:]]*//' | tr -d '\r')
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          if [ "$TOC_VERSION" != "$TAG_VERSION" ]; then
+            echo "::error::TOC version ($TOC_VERSION) does not match tag ($GITHUB_REF_NAME)"
+            exit 1
+          fi
+
+      - name: Package addon
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          ZIP="CraftCooldownAlert-${VERSION}.zip"
+          INTERFACE=$(grep -m1 '^## Interface:' CraftCooldownAlert.toc | sed 's/^## Interface:[[:space:]]*//' | tr -d '\r')
+          rm -rf dist
+          mkdir -p dist/CraftCooldownAlert
+          cp CraftCooldownAlert.toc *.lua dist/CraftCooldownAlert/
+          (cd dist && zip -r "../${ZIP}" CraftCooldownAlert)
+          printf '{"releases":[{"name":"CraftCooldownAlert","version":"%s","filename":"%s","nolib":false,"metadata":[{"flavor":"forever","interface":%s}]}]}\n' \
+            "$GITHUB_REF_NAME" "$ZIP" "$INTERFACE" > release.json
+          unzip -l "${ZIP}"
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" \
+            "CraftCooldownAlert-${VERSION}.zip" release.json \
+            --title "CraftCooldownAlert ${VERSION}" \
+            --generate-notes
