@@ -6,8 +6,9 @@ A World of Warcraft: Forever addon that flashes the screen red and posts a chat 
 
 - Tracks known profession cooldowns (Tailoring, Alchemy, Leatherworking, item-based cooldowns such as the Salt Shaker, and the classic transmutes).
 - Detects your known recipes and profession skill ranks, so only cooldowns you can actually use are alerted.
-- Screen flash plus a chat announcement when one or more cooldowns finish.
+- Screen flash plus a chat announcement when one or more cooldowns finish. During combat the fullscreen flash and popup are skipped, so only the chat line is posted.
 - `/cca` window listing every tracked cooldown with its remaining time; untick anything you do not want to see. Settings and window position are saved per character.
+- Characters tab tracks cooldowns across every character you play: see each character's remaining timers and last-seen time, and choose per character whether its cooldowns may alert you while you are on another character.
 - Survives client restarts and 32-bit cooldown timer wraps.
 
 ## Installation

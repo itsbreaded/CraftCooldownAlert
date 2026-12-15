@@ -42,13 +42,18 @@ local ENTRIES = {
 ns.Entries = ENTRIES
 
 local BY_SPELL = {}
+local BY_KEY = {}
 for _, entry in ipairs(ENTRIES) do
+    BY_KEY[entry.key] = entry
     if entry.spellID then
         BY_SPELL[entry.spellID] = entry
     end
 end
 
 local db
+local shared
+local currentCharKey
+local currentChar
 local started = false
 local worldReady = false
 local loginAt = 0
@@ -143,7 +148,7 @@ local function Notify(entries)
     if ns.ShowAlert then pcall(ns.ShowAlert, entries) end
     local names = {}
     for i, entry in ipairs(entries) do
-        names[i] = entry.name
+        names[i] = entry.displayName or entry.name
     end
     local n = #names
     local text
@@ -265,6 +270,65 @@ local function RefreshKnown()
 end
 ns.RefreshKnown = RefreshKnown
 
+local function GetPlayerIdentity()
+    local name = UnitName and UnitName("player") or "Unknown"
+    local realm = GetRealmName and GetRealmName() or ""
+    local _, classFile = UnitClass and UnitClass("player")
+    return name, realm, classFile, name .. "-" .. realm
+end
+
+local function EnsureShared()
+    CraftCooldownAlertShared = type(CraftCooldownAlertShared) == "table" and CraftCooldownAlertShared or {}
+    shared = CraftCooldownAlertShared
+    shared.chars = type(shared.chars) == "table" and shared.chars or {}
+    ns.Shared = shared
+end
+
+local function EnsureCurrentChar()
+    if not shared then EnsureShared() end
+    local name, realm, classFile, key = GetPlayerIdentity()
+    currentCharKey = key
+    local char = shared.chars[key]
+    if type(char) ~= "table" then
+        char = {}
+        shared.chars[key] = char
+    end
+    char.name = name
+    char.realm = realm
+    char.class = classFile or char.class
+    char.tracking = char.tracking ~= false
+    char.cooldowns = type(char.cooldowns) == "table" and char.cooldowns or {}
+    char.lastSeen = time()
+    currentChar = char
+    ns.CurrentCharKey = key
+end
+
+function ns.GetCurrentCharKey()
+    return currentCharKey
+end
+
+local function CurrentCharTracked()
+    return currentChar ~= nil and currentChar.tracking ~= false
+end
+
+local function SharedSetActive(entry, readyAt)
+    if not shared or not currentChar or not CurrentCharTracked() then return end
+    local cds = currentChar.cooldowns
+    local state = cds[entry.key]
+    if type(state) ~= "table" then
+        state = {}
+        cds[entry.key] = state
+    end
+    state.readyAt = readyAt
+    state.alerted = false
+    state.suppressed = false
+end
+
+local function SharedClear(entry)
+    if not currentChar or type(currentChar.cooldowns) ~= "table" then return end
+    currentChar.cooldowns[entry.key] = nil
+end
+
 local function SetSuppressed(entry, suppressed)
     entry.suppressed = suppressed == true
     entry.alerted = false
@@ -275,6 +339,15 @@ local function SetSuppressed(entry, suppressed)
 end
 
 function ns.SuppressEntry(entry)
+    if entry.remote then
+        local char = shared and shared.chars and shared.chars[entry.charKey]
+        local state = char and type(char.cooldowns) == "table" and char.cooldowns[entry.entryKey]
+        if type(state) == "table" then
+            state.suppressed = true
+            state.alerted = true
+        end
+        return
+    end
     SetSuppressed(entry, true)
 end
 
@@ -310,6 +383,7 @@ local function CheckEntry(entry, nowEpoch, nowUp, canAnnounce)
             entry.deadline = nowEpoch + remaining
             local state = db.trackers[entry.key]
             state.readyAt = entry.deadline
+            SharedSetActive(entry, entry.deadline)
             SetSuppressed(entry, false)
             return false
         end
@@ -325,6 +399,7 @@ local function CheckEntry(entry, nowEpoch, nowUp, canAnnounce)
         if active then
             entry.active = true
             entry.remaining = entry.deadline and (entry.deadline - nowEpoch) or nil
+            if entry.deadline then SharedSetActive(entry, entry.deadline) end
             return false
         end
     end
@@ -334,6 +409,7 @@ local function CheckEntry(entry, nowEpoch, nowUp, canAnnounce)
     entry.active = false
     entry.remaining = 0
     ClearDeadline(entry)
+    SharedClear(entry)
 
     if AlertAllowed(entry, wasTracked, canAnnounce) then
         entry.alerted = true
@@ -342,12 +418,50 @@ local function CheckEntry(entry, nowEpoch, nowUp, canAnnounce)
     return false
 end
 
+local function MakeRemoteAlert(charKey, char, entry)
+    local charName = char.name or charKey
+    return {
+        key = charKey .. ":" .. entry.key,
+        charKey = charKey,
+        entryKey = entry.key,
+        remote = true,
+        name = entry.name,
+        displayName = entry.name .. " (" .. charName .. ")",
+        active = false,
+    }
+end
+
+local function EvaluateShared(nowEpoch, canAnnounce, ready)
+    if not shared or not canAnnounce then return ready end
+    for charKey, char in pairs(shared.chars) do
+        if charKey ~= currentCharKey and type(char) == "table" and char.tracking ~= false then
+            local cds = char.cooldowns
+            if type(cds) == "table" then
+                for entryKey, state in pairs(cds) do
+                    local entry = BY_KEY[entryKey]
+                    if entry and type(state) == "table" and entry.enabled then
+                        local readyAt = tonumber(state.readyAt)
+                        if readyAt and nowEpoch >= readyAt
+                            and not state.alerted and not state.suppressed then
+                            state.alerted = true
+                            ready = ready or {}
+                            ready[#ready + 1] = MakeRemoteAlert(charKey, char, entry)
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return ready
+end
+
 local function Evaluate()
     if not started or not db then return end
 
     local nowEpoch = time()
     local nowUp = GetTime()
     local canAnnounce = worldReady and nowUp >= loginAt + LOGIN_GRACE
+    local canLocalAnnounce = canAnnounce and CurrentCharTracked()
     local ready
 
     for _, entry in ipairs(ENTRIES) do
@@ -358,16 +472,40 @@ local function Evaluate()
             end
         end
 
-        if CheckEntry(entry, nowEpoch, nowUp, canAnnounce) then
+        if CheckEntry(entry, nowEpoch, nowUp, canLocalAnnounce) then
             ready = ready or {}
             ready[#ready + 1] = entry
         end
     end
 
+    ready = EvaluateShared(nowEpoch, canAnnounce, ready)
+
     if ready then Notify(ready) end
     if ns.PruneAlert then pcall(ns.PruneAlert) end
 end
 ns.Evaluate = Evaluate
+
+function ns.SetCharTracking(charKey, enabled)
+    if not shared or type(shared.chars) ~= "table" then return end
+    local char = shared.chars[charKey]
+    if type(char) ~= "table" then return end
+    char.tracking = enabled == true
+    if not char.tracking then
+        char.cooldowns = {}
+    end
+    if charKey == currentCharKey then
+        if char.tracking and currentChar then
+            -- Force the next poll to republish any live cooldowns.
+            for _, entry in ipairs(ENTRIES) do
+                if entry.active and entry.deadline then
+                    SharedSetActive(entry, entry.deadline)
+                end
+            end
+        end
+        Evaluate()
+    end
+    if ns.RefreshUI then ns.RefreshUI() end
+end
 
 local function GetEntryStatus(entry, now)
     if not entry.known then
@@ -423,6 +561,7 @@ ns.SetAllShown = SetAllShown
 local function EnsureDB()
     CraftCooldownAlertDB = type(CraftCooldownAlertDB) == "table" and CraftCooldownAlertDB or {}
     db = CraftCooldownAlertDB
+    if not shared then EnsureShared() end
 
     db.onlyKnown = db.onlyKnown ~= false
     db.enabled = type(db.enabled) == "table" and db.enabled or {}
@@ -539,6 +678,8 @@ driver:SetScript("OnEvent", function(_, event, ...)
         end
     elseif event == "PLAYER_LOGIN" then
         if not db then EnsureDB() end
+        if not shared then EnsureShared() end
+        EnsureCurrentChar()
         started = true
         worldReady = false
         loginAt = GetTime()
@@ -578,6 +719,7 @@ driver:SetScript("OnEvent", function(_, event, ...)
             if ns.RefreshUI then ns.RefreshUI() end
         end
     elseif event == "PLAYER_LOGOUT" then
+        if currentChar then currentChar.lastSeen = time() end
         if db then
             for _, entry in ipairs(ENTRIES) do
                 local state = db.trackers[entry.key]
