@@ -1,0 +1,4 @@
+.pi/
+dist/
+*.zip
+release.json
