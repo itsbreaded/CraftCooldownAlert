@@ -6,7 +6,7 @@ on:
       - 'v*'
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: release-${{ github.ref }}
@@ -125,3 +125,23 @@ jobs:
             exit 1
           fi
           echo "CurseForge accepted CraftCooldownAlert ${VERSION} for project ${CF_PROJECT_ID}."
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          NOTES_FILE="docs/changelogs/${VERSION}.md"
+          if [ ! -f "$NOTES_FILE" ]; then
+            NOTES_FILE=changelog.md
+          fi
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release edit "${GITHUB_REF_NAME}" --title "CraftCooldownAlert ${VERSION}" --notes-file "$NOTES_FILE"
+            gh release upload "${GITHUB_REF_NAME}" "${ZIP_PATH}" --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" "${ZIP_PATH}" \
+              --title "CraftCooldownAlert ${VERSION}" \
+              --notes-file "$NOTES_FILE" \
+              --verify-tag
+          fi
+          echo "GitHub release ${GITHUB_REF_NAME} published with ${ZIP_PATH}."
