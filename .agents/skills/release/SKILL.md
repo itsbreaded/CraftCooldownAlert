@@ -12,8 +12,10 @@ Publishing is fully automated by `.github/workflows/release.yml`: pushing a `v*`
 1. Fails unless `## Version:` in `CraftCooldownAlert.toc` equals the tag minus the `v` (`v2.1.0` ↔ `2.1.0`).
 2. Zips `CraftCooldownAlert.toc` + every root-level `*.lua` into `CraftCooldownAlert-<version>.zip`.
    ONLY those files ship: any new file must be a root-level `.lua` file or it will be missing from the release.
-3. Builds the changelog from `git log --no-merges --pretty='- %s'` for the range `<previous tag>..<tag>`.
-   Commit subjects become the public CurseForge changelog - write them for players.
+3. Builds the changelog from `git log --no-merges --pretty='- %s'` for the range `<previous tag>..<tag>`, limited to `*.lua` and `CraftCooldownAlert.toc`,
+   so CI/skill/README-only commits never reach players. Commit subjects on addon files become the public CurseForge changelog - write them for players.
+   When commit subjects are not good enough prose, replace them afterwards with the `Update file metadata` workflow (`update-file.yml`) and a hand-written
+   `docs/changelogs/<version>.md`.
 4. Resolves the CurseForge game version: uses repo variable `CF_FOREVER_VERSION_ID` if set, otherwise requires exactly one version named `1.60.1`;
    fails with an ambiguous-match error otherwise.
 5. `releaseType` is `beta` when the version contains a `-` (e.g. `2.2.0-beta1`), else `release`.
@@ -91,6 +93,7 @@ Check the files page, `https://www.curseforge.com/wow/addons/craft-cooldown-aler
 | Symptom | Cause / fix |
 |---|---|
 | `TOC version (X) does not match tag (vY)` | Bump the TOC, amend/redo the commit, delete the local tag with `git tag -d`, retag, push again. Only safe while the tag was never published. |
+| `Workflow does not have 'workflow_dispatch' trigger` / `not found on the default branch` | The workflow YAML is invalid or was just pushed: an unquoted `description:` containing `: ` breaks parsing, and dispatch needs seconds-to-minutes after a push. Fix the YAML, push, retry. |
 | `CF_API_TOKEN is not set` | Repo secret `CF_API_TOKEN` is missing; run `gh secret set CF_API_TOKEN` (needs the publish token). |
 | `Expected exactly one CurseForge game version named '1.60.1'` | Ambiguous duplicates; read the printed ids and `gh variable set CF_FOREVER_VERSION_ID`. |
 | `CurseForge answered HTTP 4xx` | Read `curseforge-response.txt` in the run log: 401/403 token or project permission, 400 metadata/game version, 413 file too large. |
