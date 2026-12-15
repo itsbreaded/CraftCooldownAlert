@@ -1,4 +1,5 @@
 .pi/
 dist/
 *.zip
-release.json
+changelog.md
+curseforge-response.txt

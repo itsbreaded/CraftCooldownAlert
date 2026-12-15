@@ -6,11 +6,15 @@ on:
       - 'v*'
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
+
+env:
+  CF_PROJECT_ID: ${{ vars.CF_PROJECT_ID || '1861224' }}
+  FOREVER_GAME_VERSION: ${{ vars.FOREVER_GAME_VERSION || '1.60.1' }}
 
 jobs:
   release:
@@ -18,8 +22,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Validate tag against TOC
@@ -37,22 +42,86 @@ jobs:
           set -euo pipefail
           VERSION="${GITHUB_REF_NAME#v}"
           ZIP="CraftCooldownAlert-${VERSION}.zip"
-          INTERFACE=$(grep -m1 '^## Interface:' CraftCooldownAlert.toc | sed 's/^## Interface:[[:space:]]*//' | tr -d '\r')
           rm -rf dist
           mkdir -p dist/CraftCooldownAlert
           cp CraftCooldownAlert.toc *.lua dist/CraftCooldownAlert/
           (cd dist && zip -r "../${ZIP}" CraftCooldownAlert)
-          printf '{"releases":[{"name":"CraftCooldownAlert","version":"%s","filename":"%s","nolib":false,"metadata":[{"flavor":"forever","interface":%s}]}]}\n' \
-            "$GITHUB_REF_NAME" "$ZIP" "$INTERFACE" > release.json
           unzip -l "${ZIP}"
+          echo "ZIP_PATH=${ZIP}" >> "$GITHUB_ENV"
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
 
-      - name: Publish GitHub release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build changelog
         run: |
           set -euo pipefail
-          VERSION="${GITHUB_REF_NAME#v}"
-          gh release create "$GITHUB_REF_NAME" \
-            "CraftCooldownAlert-${VERSION}.zip" release.json \
-            --title "CraftCooldownAlert ${VERSION}" \
-            --generate-notes
+          PREV_TAG=$(git describe --tags --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || true)
+          if [ -n "$PREV_TAG" ]; then
+            RANGE="${PREV_TAG}..${GITHUB_REF_NAME}"
+          else
+            RANGE="${GITHUB_REF_NAME}"
+          fi
+          {
+            echo "## CraftCooldownAlert ${VERSION}"
+            echo
+            git log --no-merges --pretty='- %s' "$RANGE"
+          } > changelog.md
+          cat changelog.md
+
+      - name: Upload to CurseForge
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_FOREVER_VERSION_ID: ${{ vars.CF_FOREVER_VERSION_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CF_API_TOKEN" ]; then
+            echo "::error::Repository secret CF_API_TOKEN is not set."
+            exit 1
+          fi
+
+          versions=$(curl -fsS -H "X-Api-Token: ${CF_API_TOKEN}" 'https://wow.curseforge.com/api/game/versions')
+
+          if [ -n "${CF_FOREVER_VERSION_ID:-}" ]; then
+            version_id="$CF_FOREVER_VERSION_ID"
+            found=$(jq -r --argjson id "$version_id" '.[] | select(.id == $id) | .name' <<<"$versions")
+            if [ "$found" != "$FOREVER_GAME_VERSION" ]; then
+              echo "::error::CurseForge game version ${version_id} is '${found}', expected '${FOREVER_GAME_VERSION}'."
+              exit 1
+            fi
+          else
+            mapfile -t candidates < <(jq -r --arg name "$FOREVER_GAME_VERSION" '.[] | select(.name == $name) | .id' <<<"$versions")
+            if [ "${#candidates[@]}" -ne 1 ]; then
+              echo "::error::Expected exactly one CurseForge game version named '${FOREVER_GAME_VERSION}', found ${#candidates[@]}. Matching entries:"
+              jq -r --arg name "$FOREVER_GAME_VERSION" '.[] | select(.name == $name) | "\(.id) (type \(.gameVersionTypeID))"' <<<"$versions"
+              echo "::error::Set the repository variable CF_FOREVER_VERSION_ID to choose one."
+              exit 1
+            fi
+            version_id="${candidates[0]}"
+          fi
+          echo "Using CurseForge game version ${FOREVER_GAME_VERSION} (id ${version_id})"
+
+          if [[ "$VERSION" == *-* ]]; then
+            release_type=beta
+          else
+            release_type=release
+          fi
+
+          metadata=$(jq -n \
+            --arg name "CraftCooldownAlert ${VERSION}" \
+            --arg type "$release_type" \
+            --rawfile changelog changelog.md \
+            --argjson version "$version_id" \
+            '{displayName: $name, releaseType: $type, changelog: $changelog, changelogType: "markdown", gameVersions: [$version]}')
+          echo "CurseForge metadata:"
+          echo "$metadata"
+
+          status=$(curl -sS -o curseforge-response.txt -w '%{http_code}' \
+            -X POST "https://wow.curseforge.com/api/projects/${CF_PROJECT_ID}/upload-file" \
+            -H "X-Api-Token: ${CF_API_TOKEN}" \
+            -F "file=@${ZIP_PATH}" \
+            --form-string "metadata=${metadata}") || status=000
+          cat curseforge-response.txt || true
+          echo
+          if [ "$status" != 200 ]; then
+            echo "::error::CurseForge answered HTTP ${status}."
+            exit 1
+          fi
+          echo "CurseForge accepted CraftCooldownAlert ${VERSION} for project ${CF_PROJECT_ID}."

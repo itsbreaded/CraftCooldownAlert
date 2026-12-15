@@ -12,13 +12,17 @@ A World of Warcraft: Forever addon that flashes the screen red and posts a chat 
 
 ## Installation
 
-### WowUp (recommended)
+### CurseForge (recommended)
 
-Search for **Craft Cooldown Alert** in WowUp's Get Addons tab (with your WoW Forever client selected), or use **Install from URL** with this repository's address. WowUp installs from the latest GitHub release and keeps it updated automatically.
+Install **Craft Cooldown Alert** from CurseForge — in the CurseForge app, in WowUp with the CurseForge provider, or from the project page:
+
+https://www.curseforge.com/wow/addons/craftcooldownalert
+
+CurseForge installs the latest release and keeps it updated automatically.
 
 ### Manual
 
-Download the `CraftCooldownAlert-<version>.zip` from the [latest release](../../releases/latest) and extract the `CraftCooldownAlert` folder into:
+Download the zip from the [CurseForge files page](https://www.curseforge.com/wow/addons/craftcooldownalert/files) and extract the `CraftCooldownAlert` folder into:
 
 ```
 World of Warcraft/_forever_/Interface/AddOns/CraftCooldownAlert/
@@ -42,7 +46,9 @@ World of Warcraft/_forever_/Interface/AddOns/CraftCooldownAlert/
 
 ## Releasing
 
-Tag a commit with `v<MAJOR.MINOR.PATCH>` matching `## Version:` in `CraftCooldownAlert.toc` and push the tag. The GitHub Actions workflow validates the version, zips the addon folder, and publishes a GitHub release with the zip and `release.json`.
+Bump `## Version:` in `CraftCooldownAlert.toc`, commit, then tag the commit `v<MAJOR.MINOR.PATCH>` matching that version and push the tag. The GitHub Actions workflow validates the version, zips the addon folder, and uploads the zip to the CurseForge project (ID `1861224`) with a changelog generated from git history. Tags containing a hyphen (for example `v2.1.0-beta.1`) are uploaded as Beta files; all others as Release files.
+
+Required repository secret: `CF_API_TOKEN` (CurseForge author API token). Optional repository variables: `CF_PROJECT_ID` (defaults to `1861224`), `FOREVER_GAME_VERSION` (defaults to `1.60.1`), and `CF_FOREVER_VERSION_ID` to pin a specific CurseForge game-version ID if `1.60.1` is not unique in their API.
 
 ## License
 
