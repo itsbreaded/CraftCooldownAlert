@@ -20,6 +20,8 @@ Publishing is fully automated by `.github/workflows/release.yml`: pushing a `v*`
    fails with an ambiguous-match error otherwise.
 5. `releaseType` is `beta` when the version contains a `-` (e.g. `2.2.0-beta1`), else `release`.
 6. Uploads with `changelogType: markdown` and display name `CraftCooldownAlert <version>`, then exits non-zero on any non-200 response.
+7. Publishes a GitHub Release for the tag (title `CraftCooldownAlert <version>`, notes from `docs/changelogs/<version>.md` if present, else the generated changelog) and attaches
+   `CraftCooldownAlert-<version>.zip`. This needs `permissions: contents: write`; a pushed tag alone does NOT create a GitHub Release.
 
 ## Steps
 
@@ -82,7 +84,7 @@ gh run list --workflow=release.yml --limit 1
 gh run watch "$(gh run list --workflow=release.yml --limit 1 --json databaseId -q '.[0].databaseId')" --exit-status
 ```
 
-Report to the user: run URL, whether CurseForge accepted the file, and that new files sit in CurseForge moderation before appearing publicly.
+Report to the user: run URL, whether CurseForge accepted the file, the GitHub Release URL, and that new files sit in CurseForge moderation before appearing publicly.
 
 ### 6. Verify CurseForge
 
