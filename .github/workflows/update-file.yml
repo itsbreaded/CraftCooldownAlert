@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       file_id:
-        description: CurseForge file ID to update (from the upload step log, {"id": ...})
+        description: 'CurseForge file ID to update (from the upload step log, e.g. 10319375)'
         required: true
       changelog_file:
         description: Path in this repo to the markdown changelog to apply
