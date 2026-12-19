@@ -2,10 +2,11 @@
 ## Title: Craft Cooldown Alert
 ## Notes: Flashes the screen red when any known profession cooldown is ready on any tracked character. /cca opens the list.
 ## Author: itsbreaded
-## Version: 2.1.0
+## Version: 2.2.0
 ## X-Curse-Project-ID: 1876267
 ## SavedVariables: CraftCooldownAlertShared
 ## SavedVariablesPerCharacter: CraftCooldownAlertDB
 
 CraftCooldownAlert.lua
+CraftCooldownAlert_Craft.lua
 CraftCooldownAlert_UI.lua

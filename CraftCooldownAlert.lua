@@ -63,7 +63,7 @@ local function IsSecret(value)
 end
 
 local function CooldownRemaining(startTime, duration, nowUp)
-    if startTime < nowUp then
+    if startTime <= nowUp then
         return startTime + duration - nowUp
     end
     -- The stored start is one 32-bit wrap ahead (cooldown began before a
@@ -196,7 +196,7 @@ local function BuildKnownSpellSet()
                 if spellsOk and type(spells) == "table" then
                     any = true
                     for spellKey, spellValue in pairs(spells) do
-                        if not IsSecret(spellKey) and type(spellKey) == "number" then
+                        if not IsSecret(spellValue) and spellValue == true and not IsSecret(spellKey) and type(spellKey) == "number" then
                             known[spellKey] = true
                         end
                         if not IsSecret(spellValue) and type(spellValue) == "number" then
@@ -270,13 +270,6 @@ local function RefreshKnown()
 end
 ns.RefreshKnown = RefreshKnown
 
-local function GetPlayerIdentity()
-    local name = UnitName and UnitName("player") or "Unknown"
-    local realm = GetRealmName and GetRealmName() or ""
-    local _, classFile = UnitClass and UnitClass("player")
-    return name, realm, classFile, name .. "-" .. realm
-end
-
 local function EnsureShared()
     CraftCooldownAlertShared = type(CraftCooldownAlertShared) == "table" and CraftCooldownAlertShared or {}
     shared = CraftCooldownAlertShared
@@ -286,18 +279,35 @@ end
 
 local function EnsureCurrentChar()
     if not shared then EnsureShared() end
-    local name, realm, classFile, key = GetPlayerIdentity()
-    currentCharKey = key
-    local char = shared.chars[key]
-    if type(char) ~= "table" then
-        char = {}
-        shared.chars[key] = char
+    -- Forever returns the surname separately, even when display names hide it.
+    local first, surname = (UnitNameUnmodified or UnitName)("player")
+    if not first or first == "" then return end
+    local name = first
+    if surname and surname ~= "" and not first:find(" ", 1, true) then
+        name = first .. " " .. surname
     end
+    local realm = GetRealmName and GetRealmName() or ""
+    local _, classFile = UnitClass("player")
+    local key = (UnitGUID and UnitGUID("player")) or (name .. "-" .. realm)
+    local chars = shared.chars
+    local char = chars[key]
+    -- Old saves used only the first name and often had an empty realm.
+    -- Inherit the checkbox, but rebuild timers from this character's own data.
+    for _, old in ipairs({ name .. "-" .. realm, first .. "-" .. realm, first .. "-" }) do
+        if old ~= key and type(chars[old]) == "table" then
+            if type(char) ~= "table" then char = chars[old] end
+            chars[old] = nil
+        end
+    end
+    if type(char) ~= "table" then char = {} end
+    chars[key] = char
+    currentCharKey = key
     char.name = name
     char.realm = realm
     char.class = classFile or char.class
     char.tracking = char.tracking ~= false
-    char.cooldowns = type(char.cooldowns) == "table" and char.cooldowns or {}
+    char.scanned = true
+    char.cooldowns = {}
     char.lastSeen = time()
     currentChar = char
     ns.CurrentCharKey = key
@@ -307,26 +317,21 @@ function ns.GetCurrentCharKey()
     return currentCharKey
 end
 
-local function CurrentCharTracked()
-    return currentChar ~= nil and currentChar.tracking ~= false
-end
-
-local function SharedSetActive(entry, readyAt)
-    if not shared or not currentChar or not CurrentCharTracked() then return end
+-- A zero deadline means already ready on this character. Only a positive
+-- deadline can generate a new alert while playing another character.
+local function PublishCooldown(entry)
+    if not currentChar then return end
     local cds = currentChar.cooldowns
-    local state = cds[entry.key]
-    if type(state) ~= "table" then
-        state = {}
-        cds[entry.key] = state
+    if not entry.known or not entry.enabled or (entry.itemCount == 0 and not entry.active) then
+        cds[entry.key] = nil
+        return
     end
-    state.readyAt = readyAt
-    state.alerted = false
-    state.suppressed = false
-end
-
-local function SharedClear(entry)
-    if not currentChar or type(currentChar.cooldowns) ~= "table" then return end
-    currentChar.cooldowns[entry.key] = nil
+    local state = cds[entry.key] or {}
+    cds[entry.key] = state
+    state.known = true
+    state.readyAt = entry.deadline or (entry.active == false and 0 or nil)
+    state.alerted = entry.alerted
+    state.suppressed = entry.suppressed
 end
 
 local function SetSuppressed(entry, suppressed)
@@ -349,6 +354,7 @@ function ns.SuppressEntry(entry)
         return
     end
     SetSuppressed(entry, true)
+    PublishCooldown(entry)
 end
 
 local function ClearDeadline(entry)
@@ -359,23 +365,23 @@ local function ClearDeadline(entry)
     end
 end
 
-local function AlertAllowed(entry, wasTracked, canAnnounce)
+local function AlertAllowed(entry, canAnnounce)
     if not canAnnounce or not entry.enabled or entry.suppressed or entry.alerted then
         return false
     end
-    if entry.itemID then
-        return entry.known and entry.itemCount ~= 0
-    end
-    return entry.known or wasTracked
+    return entry.known and entry.itemCount ~= 0
 end
 
 local function CheckEntry(entry, nowEpoch, nowUp, canAnnounce)
     local active, startTime, duration = ReadCooldown(entry)
-    if active == nil then return false end
+    if active == nil then
+        entry.active = entry.deadline and true or nil
+        return false
+    end
 
     if duration then
         local remaining = CooldownRemaining(startTime, duration, nowUp)
-        if duration >= MIN_REAL_COOLDOWN and remaining > 0 then
+        if active and duration >= MIN_REAL_COOLDOWN and remaining > 0 then
             -- A real cooldown is running: this starts a new readiness cycle,
             -- so any suppression from the previous cycle is cleared.
             entry.active = true
@@ -383,7 +389,6 @@ local function CheckEntry(entry, nowEpoch, nowUp, canAnnounce)
             entry.deadline = nowEpoch + remaining
             local state = db.trackers[entry.key]
             state.readyAt = entry.deadline
-            SharedSetActive(entry, entry.deadline)
             SetSuppressed(entry, false)
             return false
         end
@@ -399,19 +404,16 @@ local function CheckEntry(entry, nowEpoch, nowUp, canAnnounce)
         if active then
             entry.active = true
             entry.remaining = entry.deadline and (entry.deadline - nowEpoch) or nil
-            if entry.deadline then SharedSetActive(entry, entry.deadline) end
             return false
         end
     end
 
     -- No real cooldown is running.
-    local wasTracked = entry.deadline ~= nil
     entry.active = false
     entry.remaining = 0
     ClearDeadline(entry)
-    SharedClear(entry)
 
-    if AlertAllowed(entry, wasTracked, canAnnounce) then
+    if AlertAllowed(entry, canAnnounce) then
         entry.alerted = true
         return true
     end
@@ -439,9 +441,9 @@ local function EvaluateShared(nowEpoch, canAnnounce, ready)
             if type(cds) == "table" then
                 for entryKey, state in pairs(cds) do
                     local entry = BY_KEY[entryKey]
-                    if entry and type(state) == "table" and entry.enabled then
+                    if entry and type(state) == "table" and state.known then
                         local readyAt = tonumber(state.readyAt)
-                        if readyAt and nowEpoch >= readyAt
+                        if readyAt and readyAt > 0 and nowEpoch >= readyAt
                             and not state.alerted and not state.suppressed then
                             state.alerted = true
                             ready = ready or {}
@@ -461,7 +463,6 @@ local function Evaluate()
     local nowEpoch = time()
     local nowUp = GetTime()
     local canAnnounce = worldReady and nowUp >= loginAt + LOGIN_GRACE
-    local canLocalAnnounce = canAnnounce and CurrentCharTracked()
     local ready
 
     for _, entry in ipairs(ENTRIES) do
@@ -472,10 +473,11 @@ local function Evaluate()
             end
         end
 
-        if CheckEntry(entry, nowEpoch, nowUp, canLocalAnnounce) then
+        if entry.known and CheckEntry(entry, nowEpoch, nowUp, canAnnounce) then
             ready = ready or {}
             ready[#ready + 1] = entry
         end
+        PublishCooldown(entry)
     end
 
     ready = EvaluateShared(nowEpoch, canAnnounce, ready)
@@ -490,33 +492,21 @@ function ns.SetCharTracking(charKey, enabled)
     local char = shared.chars[charKey]
     if type(char) ~= "table" then return end
     char.tracking = enabled == true
-    if not char.tracking then
-        char.cooldowns = {}
-    end
-    if charKey == currentCharKey then
-        if char.tracking and currentChar then
-            -- Force the next poll to republish any live cooldowns.
-            for _, entry in ipairs(ENTRIES) do
-                if entry.active and entry.deadline then
-                    SharedSetActive(entry, entry.deadline)
-                end
-            end
-        end
-        Evaluate()
-    end
+    Evaluate()
     if ns.RefreshUI then ns.RefreshUI() end
 end
 
-local function GetEntryStatus(entry, now)
+local function GetEntryStatus(entry, now, ignoreAlerts)
     if not entry.known then
         return "|cff9d9d9dNot known|r"
     end
-    if not entry.enabled then
+    if not ignoreAlerts and not entry.enabled then
         return "|cff9d9d9dOff|r"
     end
     if entry.itemID and entry.itemCount == 0 and not entry.active then
         return "|cff9d9d9dNo item|r"
     end
+    if entry.active == nil then return "|cff9d9d9dChecking...|r" end
     if entry.active then
         if entry.deadline and entry.deadline > now then
             return "|cffffff00" .. FormatRemaining(entry.deadline - now) .. "|r"
@@ -595,6 +585,7 @@ local function EnsureDB()
         entry.alerted = false
         local readyAt = tonumber(state.readyAt)
         entry.deadline = (readyAt and readyAt > 0) and readyAt or nil
+        entry.active = entry.deadline and true or nil
         state.suppressed = entry.suppressed
         state.readyAt = entry.deadline
         state.pending = nil
@@ -687,6 +678,7 @@ driver:SetScript("OnEvent", function(_, event, ...)
         Evaluate()
     elseif event == "PLAYER_ENTERING_WORLD" then
         if started then
+            if not currentChar or not currentChar.name:find(" ", 1, true) then EnsureCurrentChar() end
             worldReady = true
             loginAt = GetTime()
             RefreshKnown()
@@ -695,6 +687,7 @@ driver:SetScript("OnEvent", function(_, event, ...)
     elseif event == "PLAYER_LEAVING_WORLD" then
         worldReady = false
     elseif event == "PLAYER_REGEN_ENABLED" then
+        if started then RefreshKnown() end
         Evaluate()
     elseif event == "SPELL_UPDATE_COOLDOWN" then
         if not started then return end

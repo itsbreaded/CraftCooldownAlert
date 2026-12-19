@@ -1,7 +1,7 @@
 local addonName, ns = ...
 
-local ROW_HEIGHT = 32
-local CHAR_ROW_HEIGHT = 44
+local ROW_HEIGHT = 54
+local CHAR_ROW_HEIGHT = 48
 local WIDTH, HEIGHT = 540, 560
 local FALLBACK_ICON = 134400
 
@@ -25,13 +25,9 @@ local cooldownControls = {}
 local tabButtons = {}
 local charScroll
 local charContent
+local charHint
 local charEmpty
 local charRows = {}
-
-local entryByKey = {}
-for _, entry in ipairs(ns.Entries or {}) do
-    entryByKey[entry.key] = entry
-end
 
 local function Click()
     if PlaySound and SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON then
@@ -42,12 +38,11 @@ end
 local function SavePosition()
     local db = ns.DB
     if not db or not frame then return end
-    local scale = UIParent:GetEffectiveScale()
     local fx, fy = frame:GetCenter()
     local ux, uy = UIParent:GetCenter()
-    if scale and scale > 0 and fx and fy and ux and uy then
-        db.ui.x = (fx - ux) / scale
-        db.ui.y = (fy - uy) / scale
+    if fx and fy and ux and uy then
+        db.ui.x = (fx - ux)
+        db.ui.y = (fy - uy)
     end
 end
 
@@ -168,7 +163,10 @@ local function EnsurePopup()
     manage:SetSize(90, 24)
     manage:SetPoint("LEFT", suppress, "RIGHT", 8, 0)
     manage:SetText("Manage")
-    manage:SetScript("OnClick", function() ns.ShowUI() end)
+    manage:SetScript("OnClick", function()
+        ns.ShowUI()
+        ns.ShowTab(alertEntries[1] and alertEntries[1].remote and "characters" or "cooldowns")
+    end)
 
     popup:SetScript("OnHide", function()
         MarkSuppressed()
@@ -233,7 +231,9 @@ function ns.PruneAlert()
 
     local kept, seen = {}, {}
     for _, entry in ipairs(alertEntries) do
-        if not entry.active then
+        local char = entry.remote and ns.Shared.chars[entry.charKey]
+        if entry.key == "__test" or (char and char.tracking)
+            or (not entry.remote and entry.known and entry.enabled and not entry.active) then
             kept[#kept + 1] = entry
             if entry.key then seen[entry.key] = true end
         end
@@ -248,8 +248,54 @@ function ns.PruneAlert()
     end
 end
 
+local function CraftTooltip(button, entry)
+    GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
+    GameTooltip:AddLine(entry.name)
+    local _, hint = ns.CraftState(entry, GameTooltip)
+    GameTooltip:AddLine(hint, 0.85, 0.85, 0.85)
+    GameTooltip:Show()
+end
+
+local function CreateCraftButton(row, entry)
+    local template = "UIPanelButtonTemplate"
+    if entry.itemID then
+        template = template .. ",SecureActionButtonTemplate"
+    end
+    local button = CreateFrame("Button", nil, row, template)
+    button:SetSize(94, 22)
+    button:SetPoint("BOTTOMRIGHT", -8, 5)
+    if button.SetMotionScriptsWhileDisabled then button:SetMotionScriptsWhileDisabled(true) end
+    if entry.itemID then
+        button:RegisterForClicks("LeftButtonDown", "LeftButtonUp")
+        button:SetAttribute("type1", "item")
+        button:SetAttribute("item1", "item:" .. entry.itemID)
+    else
+        button:SetScript("OnClick", function() ns.ClickRecipe(entry) end)
+    end
+    button:SetScript("OnEnter", function(self) CraftTooltip(self, entry) end)
+    button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    button:SetScript("OnHide", function(self)
+        if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+    end)
+    return button
+end
+
+local function UpdateCraftButton(row, entry)
+    if not entry.known then
+        if row.craft then row.craft:Hide() end
+        return
+    end
+    row.craft = row.craft or CreateCraftButton(row, entry)
+    local button = row.craft
+    local action = ns.CraftState(entry)
+    button:SetText(action or (entry.itemID and "Use" or "Craft"))
+    button:SetEnabled(action ~= nil)
+    button:Show()
+    if GameTooltip:IsOwned(button) then CraftTooltip(button, entry) end
+end
+
 local function UpdateRows()
-    if not frame or not frame:IsShown() then return end
+    if not frame or not frame:IsShown() or tab ~= "cooldowns" or InCombat() then return end
     local now = time()
     for _, entry in ipairs(ns.Entries) do
         local row = rows[entry.key]
@@ -260,9 +306,10 @@ local function UpdateRows()
             if entry.rank and entry.rank > 0 then
                 sub = sub .. " " .. entry.rank
             end
-            row.sub:SetText(sub)
-            row.status:SetText(ns.GetEntryStatus(entry, now))
-            row:SetAlpha(entry.enabled and 1 or 0.55)
+            row.sub:SetText(sub .. (entry.enabled and "" or "  |cffaaaaaaAlerts off|r"))
+            row.status:SetText(ns.GetEntryStatus(entry, now, true))
+            row:SetAlpha(entry.known and 1 or 0.55)
+            UpdateCraftButton(row, entry)
             row.icon:SetTexture(entry.icon or FALLBACK_ICON)
         end
     end
@@ -282,13 +329,13 @@ local function LayoutRows()
             shown = shown + 1
             row:ClearAllPoints()
             row:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -(shown - 1) * ROW_HEIGHT)
-            row:SetPoint("RIGHT", content, "RIGHT", 0, 0)
+            row:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, -(shown - 1) * ROW_HEIGHT)
         end
     end
 
     content:SetHeight(math.max(1, shown * ROW_HEIGHT))
     if emptyText then
-        if shown == 0 then emptyText:Show() else emptyText:Hide() end
+        emptyText:SetShown(tab == "cooldowns" and shown == 0)
     end
     if onlyKnownCheck then onlyKnownCheck:SetChecked(db.onlyKnown) end
 end
@@ -303,59 +350,25 @@ end
 
 local function CooldownStatusText(state, now)
     local readyAt = type(state) == "table" and tonumber(state.readyAt)
-    if not readyAt then return "" end
+    if not readyAt then return "|cffaaaaaaChecking...|r" end
     if now < readyAt then
         return "|cffffff00" .. ns.FormatRemaining(readyAt - now) .. "|r"
     end
-    if state.suppressed then return "|cff9d9d9dSuppressed|r" end
     return "|cff40ff40Ready|r"
 end
 
-local function CharStatusText(char, now)
-    if char.tracking == false then return "|cff9d9d9dOff|r" end
-    local nearestName, nearestReady
-    local readyCount = 0
-    if type(char.cooldowns) == "table" then
-        for entryKey, state in pairs(char.cooldowns) do
-            local readyAt = type(state) == "table" and tonumber(state.readyAt)
-            if readyAt then
-                if readyAt > now then
-                    if not nearestReady or readyAt < nearestReady then
-                        nearestReady = readyAt
-                        nearestName = entryByKey[entryKey] and entryByKey[entryKey].name or entryKey
-                    end
-                elseif not state.suppressed then
-                    readyCount = readyCount + 1
-                end
-            end
+local function CharacterDetails(char, now)
+    local names, times = {}, {}
+    local ready = 0
+    for _, entry in ipairs(ns.Entries) do
+        local state = char.cooldowns and char.cooldowns[entry.key]
+        if type(state) == "table" and state.known then
+            names[#names + 1] = entry.name
+            times[#times + 1] = CooldownStatusText(state, now)
+            if tonumber(state.readyAt) and tonumber(state.readyAt) <= now then ready = ready + 1 end
         end
     end
-    if nearestReady then
-        return "|cffffff00" .. (nearestName and (nearestName .. " ") or "") .. ns.FormatRemaining(nearestReady - now) .. "|r"
-    end
-    if readyCount > 0 then return "|cff40ff40" .. readyCount .. " ready|r" end
-    return "|cff9d9d9dNo cooldowns|r"
-end
-
-local function CharSubText(charKey, char, now)
-    local parts = {}
-    local currentKey = ns.GetCurrentCharKey and ns.GetCurrentCharKey()
-    if charKey == currentKey then
-        parts[#parts + 1] = "Online now"
-    else
-        local seen = tonumber(char.lastSeen)
-        parts[#parts + 1] = seen and ("Last seen " .. FormatAgo(now - seen)) or "Last seen unknown"
-    end
-    local count = 0
-    if type(char.cooldowns) == "table" then
-        for _, state in pairs(char.cooldowns) do
-            if type(state) == "table" and tonumber(state.readyAt) then
-                count = count + 1
-            end
-        end
-    end
-    parts[#parts + 1] = count == 1 and "1 tracked cooldown" or (count .. " tracked cooldowns")
-    return table.concat(parts, " - ")
+    return names, times, ready
 end
 
 local function SortedCharacterKeys()
@@ -383,7 +396,6 @@ local function CreateCharacterRow(charKey)
     local row = CreateFrame("Frame", nil, charContent)
     row:SetHeight(CHAR_ROW_HEIGHT)
     row:EnableMouse(true)
-    row.charKey = charKey
     row.baseAlpha = 0.04
 
     row.bg = row:CreateTexture(nil, "BACKGROUND")
@@ -392,7 +404,7 @@ local function CreateCharacterRow(charKey)
 
     row.check = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
     row.check:SetSize(22, 22)
-    row.check:SetPoint("LEFT", 2, 0)
+    row.check:SetPoint("TOPLEFT", 4, -10)
     row.check:SetScript("OnClick", function(self)
         Click()
         ns.SetCharTracking(charKey, self:GetChecked())
@@ -400,53 +412,34 @@ local function CreateCharacterRow(charKey)
 
     row.name = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     row.name:SetPoint("TOPLEFT", 34, -5)
-    row.name:SetWidth(250)
+    row.name:SetWidth(285)
+    row.name:SetWordWrap(false)
     row.name:SetJustifyH("LEFT")
     row.name:SetText("")
 
     row.sub = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    row.sub:SetPoint("BOTTOMLEFT", 34, 5)
+    row.sub:SetPoint("TOPLEFT", 34, -22)
     row.sub:SetText("")
 
     row.status = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    row.status:SetPoint("RIGHT", -6, 0)
+    row.status:SetPoint("TOPRIGHT", -10, -7)
     row.status:SetJustifyH("RIGHT")
     row.status:SetText("")
 
+    row.recipes = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    row.recipes:SetPoint("TOPLEFT", 34, -42)
+    row.recipes:SetJustifyH("LEFT")
+    row.recipes:SetSpacing(5)
+    row.times = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    row.times:SetPoint("TOPRIGHT", -10, -42)
+    row.times:SetJustifyH("RIGHT")
+    row.times:SetSpacing(5)
+
     row:SetScript("OnEnter", function(self)
         self.bg:SetColorTexture(1, 1, 1, 0.12)
-        local shared = ns.Shared
-        local char = shared and shared.chars and shared.chars[charKey]
-        if not char then return end
-        local now = time()
-        local color = RAID_CLASS_COLORS and char.class and RAID_CLASS_COLORS[char.class]
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(char.name or charKey,
-            color and color.r or 1, color and color.g or 1, color and color.b or 1)
-        GameTooltip:AddLine(char.tracking == false
-            and "Tracking: |cff9d9d9dDisabled|r"
-            or "Tracking: |cff40ff40Enabled|r", 1, 1, 1)
-        GameTooltip:AddLine(CharSubText(charKey, char, now), 0.8, 0.8, 0.8)
-        local list = {}
-        if type(char.cooldowns) == "table" then
-            for entryKey, state in pairs(char.cooldowns) do
-                if type(state) == "table" and tonumber(state.readyAt) then
-                    list[#list + 1] = { entryKey = entryKey, state = state }
-                end
-            end
-        end
-        if #list > 0 then
-            table.sort(list, function(a, b)
-                return tonumber(a.state.readyAt) < tonumber(b.state.readyAt)
-            end)
-            GameTooltip:AddLine(" ")
-            for _, item in ipairs(list) do
-                local entry = entryByKey[item.entryKey]
-                GameTooltip:AddDoubleLine(entry and entry.name or item.entryKey,
-                    CooldownStatusText(item.state, now), 1, 1, 1)
-            end
-        end
-        GameTooltip:AddLine("Tick the checkbox to enable or disable tracking for this character.", 0.6, 0.6, 0.6)
+        GameTooltip:AddLine(ns.Shared.chars[charKey].name or charKey)
+        GameTooltip:AddLine("Check to receive alerts while playing another character.", 1, 1, 1)
         GameTooltip:Show()
     end)
     row:SetScript("OnLeave", function(self)
@@ -460,37 +453,27 @@ end
 local function LayoutCharacterRows()
     if not frame or not charContent then return end
     local keys = SortedCharacterKeys()
-    local shown = 0
     local seen = {}
     for _, key in ipairs(keys) do
-        local row = charRows[key]
-        if not row then
-            row = CreateCharacterRow(key)
-            charRows[key] = row
-        end
+        local row = charRows[key] or CreateCharacterRow(key)
+        charRows[key] = row
         seen[key] = true
-        shown = shown + 1
-        row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", charContent, "TOPLEFT", 0, -(shown - 1) * CHAR_ROW_HEIGHT)
-        row:SetPoint("RIGHT", charContent, "RIGHT", 0, 0)
         row:Show()
     end
     for key, row in pairs(charRows) do
         if not seen[key] then row:Hide() end
     end
-    charContent:SetHeight(math.max(1, shown * CHAR_ROW_HEIGHT))
-    if charEmpty then
-        charEmpty:SetShown(tab == "characters" and shown == 0)
-    end
+    if charEmpty then charEmpty:SetShown(tab == "characters" and #keys == 0) end
+    charContent.keys = keys
 end
 
 local function UpdateCharacterRows()
-    if not frame or not frame:IsShown() then return end
+    if not frame or not frame:IsShown() or tab ~= "characters" then return end
     local shared = ns.Shared
-    if not shared or type(shared.chars) ~= "table" then return end
-    local now = time()
-    local currentKey = ns.GetCurrentCharKey and ns.GetCurrentCharKey()
-    for key, row in pairs(charRows) do
+    local now, height = time(), 0
+    local currentKey = ns.GetCurrentCharKey()
+    for _, key in ipairs(charContent.keys or {}) do
+        local row = charRows[key]
         local char = shared.chars[key]
         if char and row:IsShown() then
             row.check:SetChecked(char.tracking ~= false)
@@ -503,29 +486,35 @@ local function UpdateCharacterRows()
             else
                 row.name:SetTextColor(1, 1, 1)
             end
-            row.sub:SetText(CharSubText(key, char, now))
-            row.status:SetText(CharStatusText(char, now))
-            row:SetAlpha(char.tracking == false and 0.55 or 1)
+            local seen = tonumber(char.lastSeen)
+            local last = seen and ("Last seen " .. FormatAgo(now - seen)) or "Last seen unknown"
+            local names, times, ready = CharacterDetails(char, now)
+            row.sub:SetText((key == currentKey and "Online now" or last)
+                .. (char.tracking == false and "  |cffaaaaaaAlt alerts off|r" or ""))
+            row.status:SetText(#names > 0 and (ready .. " of " .. #names .. " ready")
+                or (char.scanned and "No tracked cooldowns" or "Log in to refresh"))
+            row.recipes:SetText(table.concat(names, "\n"))
+            row.times:SetText(table.concat(times, "\n"))
+            local size = CHAR_ROW_HEIGHT + (#names > 0 and row.recipes:GetStringHeight() or 0)
+            if row.offset ~= height or row.size ~= size then
+                row.offset, row.size = height, size
+                row:ClearAllPoints()
+                row:SetPoint("TOPLEFT", charContent, "TOPLEFT", 0, -height)
+                row:SetPoint("TOPRIGHT", charContent, "TOPRIGHT", 0, -height)
+                row:SetHeight(size)
+            end
+            height = height + size
         end
     end
+    charContent:SetHeight(math.max(1, height))
 end
 
 local function RefreshUI()
-    if not frame then return end
+    if not frame or InCombat() then return end
     LayoutRows()
     UpdateRows()
     LayoutCharacterRows()
     UpdateCharacterRows()
-    if emptyText then
-        local db = ns.DB
-        local shown = 0
-        if db then
-            for _, entry in ipairs(ns.Entries) do
-                if (not db.onlyKnown) or entry.known then shown = shown + 1 end
-            end
-        end
-        emptyText:SetShown(tab == "cooldowns" and shown == 0)
-    end
 end
 ns.RefreshUI = RefreshUI
 
@@ -536,7 +525,8 @@ local function ShowTab(name)
         widget:SetShown(onCooldowns)
     end
     if scroll then scroll:SetShown(onCooldowns) end
-    if charScroll then charScroll:SetShown(not onCooldowns) end
+    charScroll:SetShown(not onCooldowns)
+    charHint:SetShown(not onCooldowns)
     for key, button in pairs(tabButtons) do
         button:SetAlpha(key == tab and 1 or 0.55)
     end
@@ -563,20 +553,22 @@ local function CreateRow(entry, index)
     end)
 
     row.icon = row:CreateTexture(nil, "ARTWORK")
-    row.icon:SetSize(22, 22)
+    row.icon:SetSize(28, 28)
+    row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
     row.icon:SetPoint("LEFT", 28, 0)
     row.icon:SetTexture(entry.icon or FALLBACK_ICON)
 
     row.name = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    row.name:SetPoint("TOPLEFT", 58, -4)
+    row.name:SetPoint("TOPLEFT", 64, -11)
     row.name:SetText(entry.name)
 
     row.sub = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    row.sub:SetPoint("BOTTOMLEFT", 58, 4)
+    row.sub:SetPoint("BOTTOMLEFT", 64, 11)
+    row.sub:SetTextColor(0.72, 0.72, 0.72)
     row.sub:SetText(entry.profession)
 
     row.status = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    row.status:SetPoint("RIGHT", -6, 0)
+    row.status:SetPoint("TOPRIGHT", -10, -6)
     row.status:SetJustifyH("RIGHT")
     row.status:SetText("")
 
@@ -587,6 +579,7 @@ local function CreateRow(entry, index)
         GameTooltip:AddLine(entry.profession .. " - requires " .. entry.requiredSkill, 0.8, 0.8, 0.8)
         GameTooltip:AddLine(entry.known and "|cff40ff40Known|r" or "|cff9d9d9dNot known|r", 1, 1, 1)
         GameTooltip:AddLine(ns.GetEntryStatus(entry, time()), 1, 1, 1)
+        if entry.known then ns.CraftState(entry, GameTooltip) end
         GameTooltip:Show()
     end)
     row:SetScript("OnLeave", function(self)
@@ -599,11 +592,18 @@ local function CreateRow(entry, index)
 end
 
 local function CreateUI()
+    if InCombat() then
+        DEFAULT_CHAT_FRAME:AddMessage("Craft Cooldown Alert: Use /cca status during combat.")
+        return
+    end
     if frame then return frame end
     local db = ns.DB
     if not db then return nil end
 
-    frame = CreateFrame("Frame", "CraftCooldownAlertFrame", UIParent, "BackdropTemplate")
+    frame = CreateFrame("Frame", "CraftCooldownAlertFrame", UIParent, "BackdropTemplate,SecureHandlerStateTemplate")
+    -- The secure item button also protects its parents during combat.
+    frame:SetAttribute("_onstate-combat", "if newstate == 'hide' then self:Hide() end")
+    RegisterStateDriver(frame, "combat", "[combat] hide; idle")
     frame:SetSize(WIDTH, HEIGHT)
     frame:SetFrameStrata("DIALOG")
     frame:SetClampedToScreen(true)
@@ -641,7 +641,7 @@ local function CreateUI()
 
     local subtitle = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     subtitle:SetPoint("TOPLEFT", 16, -32)
-    subtitle:SetText("|cff9d9d9dScreen flash when a tracked cooldown is ready.|r")
+    subtitle:SetText("|cff9d9d9dCheck recipes for alerts. Hover over Craft to see materials.|r")
 
     local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", -4, -4)
@@ -666,6 +666,7 @@ local function CreateUI()
     onlyKnownCheck:SetScript("OnClick", function(self)
         Click()
         db.onlyKnown = self:GetChecked() and true or false
+        scroll:SetVerticalScroll(0)
         LayoutRows()
         UpdateRows()
     end)
@@ -715,6 +716,9 @@ local function CreateUI()
     charScroll:SetPoint("TOPLEFT", 12, -112)
     charScroll:SetPoint("BOTTOMRIGHT", -30, 34)
     charScroll:Hide()
+    charHint = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    charHint:SetPoint("TOPLEFT", 16, -89)
+    charHint:SetText("Check a character to receive its alerts while playing another character.")
 
     charContent = CreateFrame("Frame", nil, charScroll)
     charContent:SetSize(WIDTH - 56, 1)
@@ -746,8 +750,6 @@ local function CreateUI()
     end)
 
     table.insert(UISpecialFrames, "CraftCooldownAlertFrame")
-    LayoutRows()
-    LayoutCharacterRows()
     ShowTab(tab)
     return frame
 end
@@ -768,5 +770,5 @@ function ns.ShowUI()
 end
 
 function ns.HideUI()
-    if frame then frame:Hide() end
+    if frame and not InCombat() then frame:Hide() end
 end
