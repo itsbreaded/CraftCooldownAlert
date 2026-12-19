@@ -14,19 +14,23 @@ A World of Warcraft: Forever addon that flashes the screen red and posts a chat 
 - Log in to each character once after updating to refresh older first-name-only records and confirm known recipes.
 - Survives client restarts and 32-bit cooldown timer wraps.
 
+## Screenshots
+
+[Cooldowns and missing reagents](docs/screenshots/cooldowns.png) ? [Character cooldowns](docs/screenshots/characters.png)
+
 ## Installation
 
 ### CurseForge (recommended)
 
 Install **Craft Cooldown Alert** from CurseForge — in the CurseForge app, in WowUp with the CurseForge provider, or from the project page:
 
-https://www.curseforge.com/wow/addons/craftcooldownalert
+https://www.curseforge.com/wow/addons/craft-cooldown-alert
 
 CurseForge installs the latest release and keeps it updated automatically.
 
 ### Manual
 
-Download the zip from the [CurseForge files page](https://www.curseforge.com/wow/addons/craftcooldownalert/files) and extract the `CraftCooldownAlert` folder into:
+Download the zip from the [CurseForge files page](https://www.curseforge.com/wow/addons/craft-cooldown-alert/files) and extract the `CraftCooldownAlert` folder into:
 
 ```
 World of Warcraft/_forever_/Interface/AddOns/CraftCooldownAlert/
@@ -50,7 +54,9 @@ World of Warcraft/_forever_/Interface/AddOns/CraftCooldownAlert/
 
 ## Releasing
 
-Bump `## Version:` in `CraftCooldownAlert.toc`, commit, then tag the commit `v<MAJOR.MINOR.PATCH>` matching that version and push the tag. The GitHub Actions workflow validates the version, zips the addon folder, and uploads the zip to the CurseForge project (ID `1876267`) with a changelog generated from the commits that touched the addon files. Tags containing a hyphen (for example `v2.1.0-beta.1`) are uploaded as Beta files; all others as Release files. To replace an uploaded file's changelog with hand-written notes, run the `Update file metadata` workflow with the file ID and a markdown file such as `docs/changelogs/2.1.0.md`.
+Bump `## Version:` in `CraftCooldownAlert.toc`, commit, then tag the commit `v<MAJOR.MINOR.PATCH>` matching that version and push the tag. The GitHub Actions workflow validates the version, zips the addon folder, and uploads the zip to the CurseForge project (ID `1876267`) using `docs/changelogs/<version>.md` when present or the addon commit subjects otherwise. Tags containing a hyphen (for example `v2.1.0-beta.1`) are uploaded as Beta files; all others as Release files. To replace an uploaded file's changelog with hand-written notes, run the `Update file metadata` workflow with the file ID and a markdown file such as `docs/changelogs/2.1.0.md`.
+
+For each release, verify the file metadata, refresh the CurseForge description for changed behavior and replace outdated gallery images with fresh in-game captures of changed views. See the [release checklist](.agents/skills/release/SKILL.md) for the steps.
 
 Required repository secret: `CF_API_TOKEN` (CurseForge author API token). Optional repository variables: `CF_PROJECT_ID` (defaults to `1876267`), `FOREVER_GAME_VERSION` (defaults to `1.60.1`), and `CF_FOREVER_VERSION_ID` to pin a specific CurseForge game-version ID if `1.60.1` is not unique in their API.
 

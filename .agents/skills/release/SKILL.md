@@ -12,7 +12,7 @@ Publishing is fully automated by `.github/workflows/release.yml`: pushing a `v*`
 1. Fails unless `## Version:` in `CraftCooldownAlert.toc` equals the tag minus the `v` (`v2.1.0` ↔ `2.1.0`).
 2. Zips `CraftCooldownAlert.toc` + every root-level `*.lua` into `CraftCooldownAlert-<version>.zip`.
    ONLY those files ship: any new file must be a root-level `.lua` file or it will be missing from the release.
-3. Builds the changelog from `git log --no-merges --pretty='- %s'` for the range `<previous tag>..<tag>`, limited to `*.lua` and `CraftCooldownAlert.toc`,
+3. Uses `docs/changelogs/<version>.md` for both stores when present. Otherwise builds the changelog from `git log --no-merges --pretty='- %s'` for the range `<previous tag>..<tag>`, limited to `*.lua` and `CraftCooldownAlert.toc`,
    so CI/skill/README-only commits never reach players. Commit subjects on addon files become the public CurseForge changelog - write them for players.
    When commit subjects are not good enough prose, replace them afterwards with the `Update file metadata` workflow (`update-file.yml`) and a hand-written
    `docs/changelogs/<version>.md`.
@@ -58,6 +58,12 @@ Then write the derived version into `## Version:` in `CraftCooldownAlert.toc`; t
 
 Report the inference explicitly in the final summary, e.g. `2.1.2 (patch): commits since v2.1.1 are bugfixes in CraftCooldownAlert_UI.lua, no new options or SavedVariables changes`.
 
+### Prepare player-facing changes before tagging
+
+- Write `docs/changelogs/<version>.md` for visible changes. Explain new controls, required setup and any migration steps. Update the README and use the canonical project slug `craft-cooldown-alert`.
+- Review the UI diff since the previous tag. For each changed view, use cua-driver to capture the running addon after reloading the candidate build in WoW Forever. Capture relevant tooltips and states without spending materials. Use native resolution, crop to the addon and inspect the result for legibility, chat, personal information and unrelated controls. Restore temporary filters and windows.
+- Update the matching PNGs in `docs/screenshots/` and README links, keeping unchanged images. Commit the captures with the release. If WoW is unavailable, record what still needs capture and finish the other release steps.
+
 ### 3. Bump and commit
 
 ```bash
@@ -88,7 +94,15 @@ Report to the user: run URL, whether CurseForge accepted the file, the GitHub Re
 
 ### 6. Verify CurseForge
 
-Check the files page, `https://www.curseforge.com/wow/addons/craft-cooldown-alert/files`, for the new `<version>` entry (it must list game version 1.60.1 and the correct release type). The description is NOT API-editable (no endpoint exists); if the release changes user-visible behavior, ask the user whether to update the project description in the authors console, which requires the logged-in Chrome session and a manual paste.
+Check the [public files](https://www.curseforge.com/wow/addons/craft-cooldown-alert/files/all) and [author files](https://authors.curseforge.com/#/projects/1876267/files). Match the upload ID, version, game version 1.60.1, release type and changelog. Correct stale file notes with `update-file.yml` using that ID and the matching changelog. Never re-upload a working ZIP for metadata changes.
+
+### 7. Refresh the CurseForge listing and gallery
+
+As part of every release, review the listing against the shipped changes. Use the chrome-devtools skill with logged-in Chrome. Verify project 1876267 before saving.
+
+1. For changed behavior, edit the [project description](https://authors.curseforge.com/#/projects/1876267/description) to explain current features, commands and limitations. Preserve unrelated details and links. Save and reopen to verify.
+2. For changed UI, compare [Media](https://authors.curseforge.com/#/projects/1876267/media) with the fresh screenshots. Upload the new captures, set clear titles and captions, then verify the images loaded before replacing only the superseded entries. Preserve unrelated images.
+3. Recheck the [public description](https://www.curseforge.com/wow/addons/craft-cooldown-alert), [gallery](https://www.curseforge.com/wow/addons/craft-cooldown-alert/gallery) and files. Report author-side acceptance, approval and public visibility separately. Note outstanding moderation, propagation or access issues and any remaining steps.
 
 ## Failure triage
 

@@ -1,8 +1,8 @@
 name: Update file metadata
 
 # Edit an already-uploaded CurseForge file (changelog, display name, release type)
-# without re-uploading it. The release workflow only writes a changelog from commit
-# subjects; use this when the generated one needs player-facing prose.
+# without re-uploading it. Use this to correct the published notes
+# or replace generated commit subjects with player-facing prose.
 
 on:
   workflow_dispatch:
