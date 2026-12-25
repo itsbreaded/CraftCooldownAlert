@@ -1,8 +1,22 @@
 # Craft Cooldown Alert
 
-A World of Warcraft: Forever addon that flashes the screen red and posts a chat message whenever any profession cooldown you track becomes ready.
+Track profession cooldowns across your World of Warcraft: Forever characters. The addon alerts you in game. The optional **[Windows companion app](companion/README.md)** keeps you updated after you log out.
 
-## Features
+**[Get the WoW addon on CurseForge](https://www.curseforge.com/wow/addons/craft-cooldown-alert)** · **[Download the Windows app (x64)](https://github.com/itsbreaded/CraftCooldownAlert/releases/download/companion-v1.1.0/CraftCooldownAlert.exe)** · [Addon setup](#installation)
+
+## Windows companion app
+
+See which characters can craft now, when each cooldown ends, and what you could earn after buying reagents and paying auction fees. Choose your auction house and hover over a profit estimate for the full breakdown.
+
+**[Open the companion guide](companion/README.md)** · [Auction prices and profit calculations](companion/README.md#compare-crafting-profits) · [Desktop alerts and settings](companion/README.md#get-desktop-alerts)
+
+![Windows companion dashboard showing cooldowns across characters, ready recipes and estimated profits](docs/screenshots/companion/dashboard.png)
+
+**Get alerts while WoW is closed.** Log in to each character with the addon installed. After crafting, use `/reload` or log out so WoW saves the new timers. Leave the companion running in the system tray to get a desktop notification when a craft is ready.
+
+![Desktop notification showing that Rowan can transmute Arcanite, with View cooldowns and Dismiss buttons](docs/screenshots/companion/alert.png)
+
+## WoW addon features
 
 - Tracks known profession cooldowns (Tailoring, Alchemy, Leatherworking, item-based cooldowns such as the Salt Shaker, and the classic transmutes).
 - Detects your known recipes and profession skill ranks, so only cooldowns you can actually use are alerted.
@@ -14,9 +28,9 @@ A World of Warcraft: Forever addon that flashes the screen red and posts a chat 
 - Log in to each character once after updating to refresh older first-name-only records and confirm known recipes.
 - Survives client restarts and 32-bit cooldown timer wraps.
 
-## Screenshots
+## WoW addon screenshots
 
-[Cooldowns and missing reagents](docs/screenshots/cooldowns.png) ? [Character cooldowns](docs/screenshots/characters.png)
+[Cooldowns and missing reagents](docs/screenshots/cooldowns.png) · [Character cooldowns](docs/screenshots/characters.png)
 
 ## Installation
 
@@ -37,12 +51,6 @@ World of Warcraft/_forever_/Interface/AddOns/CraftCooldownAlert/
 ```
 
 `CraftCooldownAlert.toc` must sit directly inside the `CraftCooldownAlert` folder.
-
-## Optional Windows desktop alerts
-
-[Download the Windows companion](https://github.com/itsbreaded/CraftCooldownAlert/releases/download/companion-v1.1.0/CraftCooldownAlert.exe) &middot; [Screenshots, setup and settings](companion/README.md)
-
-Track cooldowns across characters, compare [estimated profits after auction fees](companion/README.md#compare-crafting-profits), and receive alerts after closing WoW. Log in to each character and use `/reload` or log out to save your timers. The companion reads those saves and updates itself separately from the addon.
 
 ## Commands
 
