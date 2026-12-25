@@ -15,9 +15,9 @@ import (
 )
 
 type cooldown struct {
-	id, character, recipe string
-	ready                 int64
-	muted                 bool
+	id, character, recipe, key string
+	ready                      int64
+	muted                      bool
 }
 
 // Read only the string-keyed subset of SavedVariables used by the addon.
@@ -164,7 +164,7 @@ func load(root string) ([]cooldown, time.Time, error) {
 				if err == nil && ready >= 0 && ready < 253402300799 {
 					list = append(list, cooldown{
 						id:        account + "|" + guid + "|" + key,
-						character: name, recipe: recipe(key), ready: int64(math.Ceil(ready)),
+						character: name, recipe: recipe(key), key: key, ready: int64(math.Ceil(ready)),
 						muted: state["alerted"] == "true" || state["suppressed"] == "true",
 					})
 				}

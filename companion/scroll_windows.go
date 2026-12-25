@@ -4,7 +4,7 @@ import "github.com/lxn/win"
 
 const (
 	trackX      = 807
-	trackY      = 204
+	trackY      = rowsY + 5
 	trackHeight = visibleRows*rowHeight - 10
 )
 
@@ -38,6 +38,8 @@ func rowAt(count, y int) int {
 func scrollTo(row int) {
 	next := max(0, min(row, len(timers)-visibleRows))
 	if firstRow != next {
+		pinnedID = ""
+		detailRow = -1
 		firstRow = next
 		win.InvalidateRect(mainWindow, nil, false)
 	}

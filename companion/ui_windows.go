@@ -31,6 +31,9 @@ const (
 	startupID
 	trayID
 	updateID
+	marketID
+	applyMarketID
+	cancelMarketID
 )
 
 var (
@@ -154,10 +157,15 @@ func trayMenu() {
 }
 
 func proc(h win.HWND, msg uint32, w, l uintptr) uintptr {
-	if h == mainWindow && scrollInput(msg, w, l) {
+	if h == mainWindow && !choosing && scrollInput(msg, w, l) {
 		return 0
 	}
+	if h == mainWindow && !choosing && (msg == win.WM_MOUSEMOVE || msg == win.WM_MOUSELEAVE || msg == win.WM_LBUTTONDOWN) {
+		pricePointer(msg, l)
+	}
 	switch msg {
+	case marketMsg:
+		receivePrices()
 	case win.WM_NCHITTEST:
 		if h == mainWindow {
 			p := win.POINT{X: int32(int16(l)), Y: int32(int16(l >> 16))}
@@ -194,11 +202,24 @@ func proc(h win.HWND, msg uint32, w, l uintptr) uintptr {
 	case updateMsg:
 		finishCheck(w != 0)
 	case win.WM_COMMAND:
+		if choice, ok := choiceButtons[win.HWND(l)]; ok {
+			pending[choice.group] = choice.label
+			for b := range choiceButtons {
+				win.InvalidateRect(b, nil, false)
+			}
+			return 0
+		}
 		switch w & 0xffff {
 		case minID:
 			win.ShowWindow(h, win.SW_MINIMIZE)
 		case closeID:
 			win.PostMessage(h, win.WM_CLOSE, 0, 0)
+		case marketID:
+			showChoices(!choosing)
+		case cancelMarketID:
+			showChoices(false)
+		case applyMarketID:
+			saveHouse(newMarket(pending[0], pending[1], pending[2]))
 		case updateID:
 			checkUpdates(true)
 		case startupID:
@@ -214,10 +235,15 @@ func proc(h win.HWND, msg uint32, w, l uintptr) uintptr {
 		case dismissID:
 			win.ShowWindow(popup, win.SW_HIDE)
 		case refreshID:
+			requestPrices()
 			refresh()
 			render()
 		}
 	case win.WM_TIMER:
+		if h == mainWindow && w == marketTimer {
+			requestPrices()
+			return 0
+		}
 		if h == mainWindow && w == updateTimer {
 			checkUpdates(false)
 			return 0
@@ -290,6 +316,7 @@ func main() {
 		return
 	}
 	loadPreferences()
+	loadHouse()
 	layout()
 	tray = win.NOTIFYICONDATA{HWnd: mainWindow, UID: 1, UFlags: win.NIF_ICON | win.NIF_MESSAGE | win.NIF_TIP, UCallbackMessage: trayMsg, HIcon: clock}
 	tray.CbSize = uint32(unsafe.Sizeof(tray))
@@ -301,6 +328,7 @@ func main() {
 	}
 	win.SetTimer(mainWindow, updateTimer, uint32(updateInterval/time.Millisecond), 0)
 	checkUpdates(false)
+	requestPrices()
 	win.SetTimer(mainWindow, 1, 10000, 0)
 	win.SetTimer(mainWindow, 2, 1000, 0)
 	if *startHidden && trayReady {
@@ -310,8 +338,14 @@ func main() {
 	}
 	var msg win.MSG
 	for win.GetMessage(&msg, 0, 0, 0) > 0 {
-		if msg.Message == win.WM_KEYDOWN && (msg.HWnd == mainWindow || win.GetParent(msg.HWnd) == mainWindow) && scrollKey(msg.WParam) {
-			continue
+		if msg.Message == win.WM_KEYDOWN && (msg.HWnd == mainWindow || win.GetParent(msg.HWnd) == mainWindow) {
+			if choosing && msg.WParam == win.VK_ESCAPE {
+				showChoices(false)
+				continue
+			}
+			if !choosing && scrollKey(msg.WParam) {
+				continue
+			}
 		}
 		if !win.IsDialogMessage(mainWindow, &msg) {
 			win.TranslateMessage(&msg)

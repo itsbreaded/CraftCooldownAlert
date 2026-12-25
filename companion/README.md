@@ -1,10 +1,10 @@
 # Craft Cooldown Alert for Windows
 
-See which character can craft next, even with World of Warcraft closed. This optional desktop app reads the timers saved by the [Craft Cooldown Alert addon](../README.md) for WoW Forever.
+See which character can craft next and what you could earn after materials and auction fees, even with World of Warcraft closed. This optional desktop app reads the timers saved by the [Craft Cooldown Alert addon](../README.md) for WoW Forever.
 
-**[Download for Windows x64](https://github.com/itsbreaded/CraftCooldownAlert/releases/download/companion-v1.0.1/CraftCooldownAlert.exe)** · [What's new in 1.0.1](https://github.com/itsbreaded/CraftCooldownAlert/releases/tag/companion-v1.0.1) · [Get the addon](https://www.curseforge.com/wow/addons/craft-cooldown-alert)
+**[Download for Windows x64](https://github.com/itsbreaded/CraftCooldownAlert/releases/download/companion-v1.1.0/CraftCooldownAlert.exe)** · [What's new in 1.1.0](https://github.com/itsbreaded/CraftCooldownAlert/releases/tag/companion-v1.1.0) · [Get the addon](https://www.curseforge.com/wow/addons/craft-cooldown-alert)
 
-![Dashboard showing three ready crafts and eight upcoming cooldowns across sample characters, with a scrollbar beside the list](../docs/screenshots/companion/dashboard.png)
+![Dashboard showing three ready crafts and eight upcoming cooldowns across sample characters, with per-recipe profit estimates](../docs/screenshots/companion/dashboard.png)
 
 ## Get started
 
@@ -25,6 +25,22 @@ Ready recipes appear first, followed by upcoming crafts in deadline order. Each 
 The window grows to seven rows. With eight or more cooldowns, use the mouse wheel, drag the scrollbar, or press the arrow keys, Page Up, Page Down, Home or End. The column headings and settings stay in place.
 
 **Last WoW save** shows when WoW last wrote the data. The app checks all accounts every 10 seconds. **Refresh** reads the file immediately. If a new craft is missing, use `/reload` in WoW first.
+
+## Compare crafting profits
+
+Select **US / Normal / Alliance** to change the default market. Choose a region, realm type and auction house, then click **Apply**. The app remembers your choice and uses that market for all tracked characters.
+
+![Market picker with US and EU regions, four realm types, and Alliance, Horde and Blackwater auction houses](../docs/screenshots/companion/market.png)
+
+Hover over a recipe's **Est. profit** to see its sale value, reagent quantities, material costs and auction cut. Click the amount to keep the breakdown open. Click it again to dismiss it.
+
+![Arcanite example with prices for Arcane Crystal and Thorium Bar, the 5% auction fee and net profit](../docs/screenshots/companion/profit.png)
+
+In this example, selling an Arcanite Bar for **25g 25s** would leave **7g 78s 76c** after subtracting **16g 19s 99c** for materials and **1g 26s 25c** for the auction fee.
+
+- **Ready profit** adds up profitable crafts available now, including silent ones. **All profitable crafts** also includes upcoming cooldowns. Both count one craft per tracked row. Losses appear in red and missing estimates appear as `--`. Neither contributes to the totals.
+- Prices come from [forever-gold.de](https://forever-gold.de/en/developers). The app checks the selected market on launch and hourly. **Refresh** also checks prices if at least five minutes have passed. The time below the source is the market snapshot time. If a fetch fails, the app labels cached prices stale and retries after five minutes.
+- The estimate uses the lowest listed unit prices for the output and all consumed reagents, even ones you already own. It subtracts the market fee of 5% for Alliance or Horde and 15% for Blackwater. Actual sale prices and available quantities can change. Estimates exclude lost deposits from unsuccessful auctions.
 
 ## Get desktop alerts
 

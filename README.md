@@ -40,9 +40,9 @@ World of Warcraft/_forever_/Interface/AddOns/CraftCooldownAlert/
 
 ## Optional Windows desktop alerts
 
-[Download the Windows companion](https://github.com/itsbreaded/CraftCooldownAlert/releases/download/companion-v1.0.1/CraftCooldownAlert.exe) &middot; [Screenshots, setup and settings](companion/README.md)
+[Download the Windows companion](https://github.com/itsbreaded/CraftCooldownAlert/releases/download/companion-v1.1.0/CraftCooldownAlert.exe) &middot; [Screenshots, setup and settings](companion/README.md)
 
-Track cooldowns across characters and receive alerts after closing WoW. Log in to each character and use `/reload` or log out to save your timers. The companion reads those saves and updates itself separately from the addon.
+Track cooldowns across characters, compare [estimated profits after auction fees](companion/README.md#compare-crafting-profits), and receive alerts after closing WoW. Log in to each character and use `/reload` or log out to save your timers. The companion reads those saves and updates itself separately from the addon.
 
 ## Commands
 

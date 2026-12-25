@@ -17,7 +17,7 @@ import (
 	"craftcooldownalert/internal/release"
 )
 
-var version = "1.0.1"
+var version = "1.1.0"
 
 const (
 	repo        = "itsbreaded/CraftCooldownAlert"

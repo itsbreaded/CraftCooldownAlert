@@ -117,7 +117,10 @@ func drawButton(h win.HWND) {
 		d.box(0, 0, w, 36, 0, canvas, canvas)
 		bg, fg, line := 0x202b3b, primary, 0x344258
 		chrome := a.id == minID || a.id == closeID
-		accent := a.id == testID || a.id == openID
+		accent := a.id == testID || a.id == openID || a.id == applyMarketID
+		if c, ok := choiceButtons[h]; ok && pending[c.group] == c.label {
+			bg, fg, line = 0x153d37, mint, mint
+		}
 		if chrome {
 			bg, fg, line = canvas, secondary, canvas
 		}
@@ -175,6 +178,7 @@ func layout() {
 	icons := win.LOGFONT{LfHeight: -15, LfQuality: 5}
 	copy(icons.LfFaceName[:], windows.StringToUTF16("Segoe MDL2 Assets"))
 	symbol = win.CreateFontIndirect(&icons)
+	marketButton = button(mainWindow, marketID, selected.label, "\ue70d", 28, marketY, 248)
 	button(mainWindow, testID, "Test notification", "\uea8f", 535, 85, 174)
 	button(mainWindow, refreshID, "Refresh", "\ue72c", 720, 85, 108)
 	updateButton = button(mainWindow, updateID, "Check for updates", "", 550, 7, 190)
@@ -186,6 +190,7 @@ func layout() {
 	updateSwitch(trayButton, closeToTray)
 	button(popup, openID, "View cooldowns", "", 20, 113, 156)
 	button(popup, dismissID, "Dismiss", "", 310, 113, 100)
+	setupChoices()
 }
 
 func render() {
@@ -198,8 +203,19 @@ func render() {
 	scrollTo(firstRow)
 	newHeight := tableBottom() + 96
 	if newHeight != height {
+		firstLayout := height == 0
 		height = newHeight
-		win.SetWindowPos(mainWindow, 0, 0, 0, width, height, win.SWP_NOMOVE|win.SWP_NOZORDER|win.SWP_NOACTIVATE)
+		var r win.RECT
+		win.GetWindowRect(mainWindow, &r)
+		var monitor win.MONITORINFO
+		monitor.CbSize = uint32(unsafe.Sizeof(monitor))
+		win.GetMonitorInfo(win.MonitorFromWindow(mainWindow, win.MONITOR_DEFAULTTONEAREST), &monitor)
+		work := monitor.RcWork
+		y := min(r.Top, work.Bottom-height)
+		if firstLayout {
+			y = work.Top + (work.Bottom-work.Top-height)/2
+		}
+		win.SetWindowPos(mainWindow, 0, r.Left, max(y, work.Top), width, height, win.SWP_NOZORDER|win.SWP_NOACTIVATE)
 		win.SetWindowPos(startupButton, 0, 457, height-65, 200, 36, win.SWP_NOZORDER|win.SWP_NOACTIVATE)
 		win.SetWindowPos(trayButton, 0, 668, height-65, 160, 36, win.SWP_NOZORDER|win.SWP_NOACTIVATE)
 	}
@@ -227,7 +243,7 @@ func paint(h win.HWND) {
 }
 
 func tableBottom() int32 {
-	return int32(200 + min(visibleRows, max(3, len(timers)))*rowHeight)
+	return int32(rowsY + 1 + min(visibleRows, max(3, len(timers)))*rowHeight)
 }
 
 func (d surface) dashboard() {
@@ -246,41 +262,56 @@ func (d surface) dashboard() {
 	d.label(fmt.Sprintf("%d ready", ready), 29, 113, 70, 23, normal, mint, 0)
 	d.label(fmt.Sprintf("%d upcoming", len(timers)-ready), 116, 113, 180, 23, normal, secondary, 0)
 	d.box(102, 119, 1, 14, 0, border, border)
-	d.box(28, 157, 800, tableBottom()-157, 14, panel, border)
-	for i, s := range []string{"Recipe", "Character", "Alerts", "Availability"} {
-		d.label(s, []int32{48, 340, 526, 667}[i], 158, 142, 40, small, secondary, 0)
+	d.prices(now)
+	d.label(status, 29, height-76, 420, 26, small, secondary, 0)
+	d.label("Use /reload or log out to sync new crafts.", 29, height-49, 420, 24, small, secondary, 0)
+	if choosing {
+		for i, name := range []string{"Region", "Realm type", "Auction house"} {
+			d.label(name, 29, int32(tableY+9+i*52), 145, 36, bold, primary, 0)
+		}
+		d.label("Prices apply to all tracked characters.", 29, tableY+169, 435, 36, normal, secondary, 0)
+		return
 	}
+	d.box(28, tableY, 800, tableBottom()-tableY, 14, panel, border)
+	for i, s := range []string{"Recipe", "Character", "Alerts", "Availability", "Est. profit"} {
+		d.label(s, []int32{44, 310, 424, 515, profitX}[i], tableY+1, 142, 40, small, secondary, 0)
+	}
+	d.label("\ue946", 725, tableY+1, 24, 40, symbol, secondary, 0)
 	for i := 0; i < visibleRows; i++ {
 		idx := firstRow + i
 		if idx >= len(timers) {
 			break
 		}
 		t := timers[idx]
-		y := int32(199 + i*rowHeight)
+		y := int32(rowsY + i*rowHeight)
 		d.box(44, y, 754, 1, 0, border, border)
-		d.label(t.recipe, 48, y, 278, rowHeight, bold, primary, 0)
-		d.label(t.character, 340, y, 170, rowHeight, normal, secondary, 0)
+		d.label(t.recipe, 44, y, 262, rowHeight, bold, primary, 0)
+		d.label(t.character, 310, y, 110, rowHeight, normal, secondary, 0)
 		icon, mode := "\uea8f", "On"
 		if t.muted {
 			icon, mode = "\ue74f", "Silent"
 		}
-		d.label(icon, 526, y, 19, rowHeight, symbol, secondary, 0)
-		d.label(mode, 551, y, 104, rowHeight, normal, secondary, 0)
-		if left := t.ready - now; left <= 0 {
-			d.box(667, y+15, 87, 28, 14, 0x153d37, 0x153d37)
-			d.box(681, y+26, 7, 7, 4, mint, mint)
-			d.label("Ready", 695, y, 58, rowHeight, bold, mint, 0)
+		d.label(icon, 424, y, 19, rowHeight, symbol, secondary, 0)
+		d.label(mode, 448, y, 63, rowHeight, normal, secondary, 0)
+		if e := quote.estimate(t.key); e.valid {
+			d.label(coins(e.net), profitX, y, 144, rowHeight, bold, profitColor(e.net), 0)
 		} else {
-			d.label(fmt.Sprintf("%02d:%02d:%02d", left/3600, left/60%60, left%60), 667, y+6, 144, 24, bold, 0xffcd78, 0)
-			d.label(time.Unix(t.ready, 0).Format("Jan 2, 3:04 PM"), 667, y+30, 132, 20, small, secondary, 0)
+			d.label("--", profitX, y, 144, rowHeight, normal, secondary, 0)
+		}
+		if left := t.ready - now; left <= 0 {
+			d.box(515, y+15, 87, 28, 14, 0x153d37, 0x153d37)
+			d.box(529, y+26, 7, 7, 4, mint, mint)
+			d.label("Ready", 543, y, 58, rowHeight, bold, mint, 0)
+		} else {
+			d.label(fmt.Sprintf("%02d:%02d:%02d", left/3600, left/60%60, left%60), 515, y+6, 137, 24, bold, 0xffcd78, 0)
+			d.label(time.Unix(t.ready, 0).Format("Jan 2, 3:04 PM"), 515, y+30, 132, 20, small, secondary, 0)
 		}
 	}
 	if len(timers) == 0 {
 		d.label("No saved cooldowns", 28, 239, 800, 32, bold, primary, win.DT_CENTER)
 		d.label("Log in to a tracked character and use /reload.", 28, 274, 800, 24, normal, secondary, win.DT_CENTER)
 	}
-	d.label(status, 29, height-76, 420, 26, small, secondary, 0)
-	d.label("Use /reload or log out to sync new crafts.", 29, height-49, 420, 24, small, secondary, 0)
+	d.breakdown()
 	if len(timers) > visibleRows {
 		top, size := thumb(len(timers), firstRow)
 		d.box(trackX, trackY, 8, trackHeight, 4, 0x303e50, 0x303e50)
