@@ -2,7 +2,7 @@
 
 Track profession cooldowns across your World of Warcraft: Forever characters. The addon alerts you in game. The optional **[Windows companion app](companion/README.md)** keeps you updated after you log out.
 
-**[Get the WoW addon on CurseForge](https://www.curseforge.com/wow/addons/craft-cooldown-alert)** · **[Download the Windows app (x64)](https://github.com/itsbreaded/CraftCooldownAlert/releases/download/companion-v1.1.0/CraftCooldownAlert.exe)** · [Addon setup](#installation)
+**[Get the WoW addon on CurseForge](https://www.curseforge.com/wow/addons/craft-cooldown-alert)** · **[Download the Windows app (x64)](https://github.com/itsbreaded/CraftCooldownAlert/releases/download/companion-v2.0.0/CraftCooldownAlert.exe)** · [Addon setup](#installation)
 
 ## Windows companion app
 

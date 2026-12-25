@@ -17,29 +17,28 @@ jobs:
         working-directory: companion
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v5
-        with:
-          go-version: stable
-          cache-dependency-path: companion/go.sum
       - name: Validate version and notes
         run: |
           if ($env:GITHUB_REF_NAME -cnotmatch '^companion-v((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))$') { throw 'Invalid tag' }
           $version = $Matches[1]
-          if ((Get-Content update.go) -cnotcontains ('var version = "' + $version + '"')) { throw 'Version mismatch' }
+          if ((Get-Content version.h) -cnotcontains ('#define APP_VERSION "' + $version + '"')) { throw 'Version mismatch' }
           if (!(Test-Path "../docs/companion/$version.md")) { throw 'Missing release notes' }
           "VERSION=$version" >> $env:GITHUB_ENV
       - name: Test and build Windows x64
-        run: |
-          go vet ./...
-          if ($LASTEXITCODE) { throw 'Vet failed' }
-          ./build.ps1 -Test
+        shell: powershell
+        run: ./build.ps1 -Test
       - name: Sign update
         env:
           COMPANION_SIGNING_SEED: ${{ secrets.COMPANION_SIGNING_SEED }}
-        run: go run ./cmd/sign $env:VERSION ../dist/CraftCooldownAlert.exe
+        run: node sign.mjs $env:VERSION ../dist/CraftCooldownAlert.exe
+      - name: Verify the signed executable with the shipped updater
+        run: |
+          $exe = (Resolve-Path ../dist/CraftCooldownAlert.exe).Path
+          $check = Start-Process -FilePath $exe -ArgumentList "--verify `"$exe.sig`"" -PassThru -Wait -WindowStyle Hidden
+          if ($check.ExitCode -ne 0) { throw 'Release signature verification failed' }
       - name: Publish companion without changing the latest addon release
         env:
           GH_TOKEN: ${{ github.token }}

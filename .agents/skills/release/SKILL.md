@@ -12,7 +12,7 @@ Accept `$release addon [version]` and `$release companion [version]`, or the equ
 | Target | Signals | Source of version | Tag | Instructions |
 | --- | --- | --- | --- | --- |
 | `addon` | WoW, Lua, TOC, CurseForge, addon ZIP | `CraftCooldownAlert.toc` | `vX.Y.Z` | [Addon release](addon.md) |
-| `companion` | Windows, desktop app, Go, EXE, tray, updater | `companion/update.go` | `companion-vX.Y.Z` | [Companion release](companion.md) |
+| `companion` | Windows, desktop app, C++, EXE, tray, updater | `companion/version.h` | `companion-vX.Y.Z` | [Companion release](companion.md) |
 
 Read the linked instructions for the selected target. If the request and context leave the target unclear, ask the user to choose **WoW addon** or **Windows companion** before editing or publishing. GitHub alone is ambiguous. If explicitly asked to ship both, follow each guide with independent versions, notes, tags and verification.
 

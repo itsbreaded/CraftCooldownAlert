@@ -1,13 +1,13 @@
 # Windows companion release
 
-Use this guide for the Go app. The companion publishes only to GitHub. Leave the addon TOC, addon ZIP, CurseForge listing and addon screenshots unchanged.
+Use this guide for the native C++ app. The companion publishes only to GitHub. Leave the addon TOC, addon ZIP, CurseForge listing and addon screenshots unchanged.
 
 ## Prepare
 
 1. Check `git status --short`, `git fetch origin --tags` and `gh auth status`. Find the baseline with `git describe --tags --match 'companion-v[0-9]*' --abbrev=0`. Review the diff since that tag, including new files. Check `git tag --list companion-vX.Y.Z` and `git ls-remote origin refs/tags/companion-vX.Y.Z` before tagging.
 2. Use the requested stable X.Y.Z. If omitted, increment the patch for fixes and refinements, minor for new capabilities or major for incompatible changes. Confirm it is newer than the last stable companion. The workflow and updater accept stable numeric versions only.
-3. Set `var version = "X.Y.Z"` in `companion/update.go`. Write user-facing notes in `docs/companion/X.Y.Z.md`. Include any required manual steps. Update the download URLs in both READMEs and the companion release notes link. Avoid GitHub's generic latest-release URL because it points to the addon.
-4. On Windows x64, from `companion/`, run `go vet ./...` and `./build.ps1 -Test`. Check changed features in the candidate EXE. Keep generated binaries out of commits.
+3. Set `#define APP_VERSION "X.Y.Z"` in `companion/version.h`. Write user-facing notes in `docs/companion/X.Y.Z.md`. Include any required manual steps. Update the download URLs in both READMEs and the companion release notes link. Avoid GitHub's generic latest-release URL because it points to the addon.
+4. On Windows x64, from `companion/`, use MSVC with the Windows SDK and run `./build.ps1 -Test`. Check changed features in the candidate EXE. Keep generated binaries out of commits.
 
 ## Review the GitHub app page on every release
 
@@ -32,7 +32,7 @@ gh run watch RUN_ID --exit-status
 gh release view companion-vX.Y.Z --json url,assets,isDraft,isPrerelease
 ```
 
-The workflow in `.github/workflows/companion.yml` builds and signs the Windows x64 EXE. The GitHub Actions secret `COMPANION_SIGNING_SEED` matches the public key in `companion/internal/release`. Keep the seed out of source, logs and local builds. If signing fails, diagnose the secret and public key mismatch. Rotating the key without a transition signed by the old key breaks existing installations.
+The workflow in `.github/workflows/companion.yml` builds and signs the Windows x64 EXE. The GitHub Actions secret `COMPANION_SIGNING_SEED` matches the public key in `companion/update.cpp`. The CI-only Node script signs the same version and SHA-256 message as 1.x. The workflow runs the signed EXE with `--verify` and the signature path before publishing. Keep the seed out of source, logs and local builds. If signing fails, diagnose the secret and public key mismatch. Rotating the key without a transition signed by the old key breaks existing installations.
 
 ## Verify
 
