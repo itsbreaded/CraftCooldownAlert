@@ -14,11 +14,11 @@ import (
 )
 
 const (
-	title     = "Craft Cooldown Alert"
-	className = "CraftCooldownAlert.Go"
-	trayMsg   = win.WM_APP + 1
-	openMsg   = win.WM_APP + 2
-	pageSize  = 7
+	title       = "Craft Cooldown Alert"
+	className   = "CraftCooldownAlert.Go"
+	trayMsg     = win.WM_APP + 1
+	openMsg     = win.WM_APP + 2
+	visibleRows = 7
 )
 const (
 	openID = 100 + iota
@@ -26,8 +26,6 @@ const (
 	exitID
 	refreshID
 	dismissID
-	prevID
-	nextID
 	minID
 	closeID
 	startupID
@@ -47,7 +45,6 @@ var (
 	timers                        []cooldown
 	accounts, historyPath         string
 	sent                          history
-	page                          int
 	dirty                         bool
 )
 
@@ -157,6 +154,9 @@ func trayMenu() {
 }
 
 func proc(h win.HWND, msg uint32, w, l uintptr) uintptr {
+	if h == mainWindow && scrollInput(msg, w, l) {
+		return 0
+	}
 	switch msg {
 	case win.WM_NCHITTEST:
 		if h == mainWindow {
@@ -215,12 +215,6 @@ func proc(h win.HWND, msg uint32, w, l uintptr) uintptr {
 			win.ShowWindow(popup, win.SW_HIDE)
 		case refreshID:
 			refresh()
-			render()
-		case prevID:
-			page--
-			render()
-		case nextID:
-			page++
 			render()
 		}
 	case win.WM_TIMER:
@@ -316,6 +310,9 @@ func main() {
 	}
 	var msg win.MSG
 	for win.GetMessage(&msg, 0, 0, 0) > 0 {
+		if msg.Message == win.WM_KEYDOWN && (msg.HWnd == mainWindow || win.GetParent(msg.HWnd) == mainWindow) && scrollKey(msg.WParam) {
+			continue
+		}
 		if !win.IsDialogMessage(mainWindow, &msg) {
 			win.TranslateMessage(&msg)
 			win.DispatchMessage(&msg)

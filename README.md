@@ -40,20 +40,9 @@ World of Warcraft/_forever_/Interface/AddOns/CraftCooldownAlert/
 
 ## Optional Windows desktop alerts
 
-[Download CraftCooldownAlert.exe for Windows x64](https://github.com/itsbreaded/CraftCooldownAlert/releases/download/companion-v1.0.0/CraftCooldownAlert.exe) and save it to a writable folder. Run it to see local ready times, live countdowns, and the latest WoW save time. **Test notification** shows a 20-second popup and plays the Windows exclamation sound. Click the blue clock in the system tray or run the EXE again to reopen the window. Right-click the clock to exit.
+[Download the Windows companion](https://github.com/itsbreaded/CraftCooldownAlert/releases/download/companion-v1.0.1/CraftCooldownAlert.exe) &middot; [Screenshots, setup and settings](companion/README.md)
 
-- **Start with Windows** launches the app in the tray when you sign in. It defaults to off. If you move the EXE, switch this off and back on from its new location.
-- **Close to tray** keeps alerts running when you click X or press Alt+F4. It defaults to on. Turn it off to exit the app when you close the dashboard.
-
-Log in to each character once. The addon updates timers in memory when you craft. WoW writes them to disk on logout, clean exit, or `/reload`. Use `/reload` to sync while staying logged in. A crash can leave the previous save in place.
-
-The companion checks GitHub on launch and every six hours. **Check for updates** runs a manual check. A newer stable companion release installs automatically after verification against the GitHub SHA-256 digest and the embedded Ed25519 public key. The app restarts in place, preserving tray mode and settings. These updates never change the WoW addon. The signature is for the companion updater, not a Windows Authenticode certificate.
-
-The app checks all accounts every 10 seconds. It follows character and recipe alert settings from the last save. Suppressed or previously announced recipes stay visible as **Ready (silent)** until you start a new cooldown. It can also notify while WoW is running, so you may hear both alerts. On launch or wake it catches up on overdue deadlines once. The app displays its own popup, so Windows notification banners are optional. Desktop alert history stays in `%LOCALAPPDATA%\CraftCooldownAlert\notifications.txt` and never changes the game files.
-
-The EXE finds the game when placed anywhere under `_forever_` or when WoW is in the default Program Files (x86) location. Otherwise pass the full path to the `_forever_` folder as its first argument.
-
-To build from source on Windows with Go 1.25 or later, run `./companion/build.ps1 -Test` in PowerShell. Copy `dist/CraftCooldownAlert.exe` wherever you want to keep it. The companion is separate from the addon ZIP.
+Track cooldowns across characters and receive alerts after closing WoW. Log in to each character and use `/reload` or log out to save your timers. The companion reads those saves and updates itself separately from the addon.
 
 ## Commands
 
@@ -71,9 +60,16 @@ To build from source on Windows with Go 1.25 or later, run `./companion/build.ps
 
 ## Releasing
 
+Use the [release skill](.agents/skills/release/SKILL.md) with the target and optional version.
+
+- `$release companion` follows the [Windows release guide](.agents/skills/release/companion.md). A `companion-vX.Y.Z` tag publishes the signed desktop update on GitHub. Review the companion README and refresh screenshots of changed features before publishing.
+- `$release addon` follows the [addon release guide](.agents/skills/release/addon.md) for CurseForge and GitHub.
+
+### Addon publishing
+
 Bump `## Version:` in `CraftCooldownAlert.toc`, commit, then tag the commit `v<MAJOR.MINOR.PATCH>` matching that version and push the tag. The GitHub Actions workflow validates the version, zips the addon folder, and uploads the zip to the CurseForge project (ID `1876267`) using `docs/changelogs/<version>.md` when present or the addon commit subjects otherwise. Tags containing a hyphen (for example `v2.1.0-beta.1`) are uploaded as Beta files; all others as Release files. To replace an uploaded file's changelog with hand-written notes, run the `Update file metadata` workflow with the file ID and a markdown file such as `docs/changelogs/2.1.0.md`.
 
-For each release, verify the file metadata, refresh the CurseForge description for changed behavior and replace outdated gallery images with fresh in-game captures of changed views. See the [release checklist](.agents/skills/release/SKILL.md) for the steps.
+For each addon release, verify the file metadata, refresh the CurseForge description for changed behavior and replace outdated gallery images with fresh in-game captures of changed views. See the [release checklist](.agents/skills/release/SKILL.md) for the steps.
 
 Required repository secret: `CF_API_TOKEN` (CurseForge author API token). Optional repository variables: `CF_PROJECT_ID` (defaults to `1876267`), `FOREVER_GAME_VERSION` (defaults to `1.60.1`), and `CF_FOREVER_VERSION_ID` to pin a specific CurseForge game-version ID if `1.60.1` is not unique in their API.
 

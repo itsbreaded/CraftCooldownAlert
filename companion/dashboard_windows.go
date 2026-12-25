@@ -28,7 +28,6 @@ var (
 	penColor                           = gdi.NewProc("SetDCPenColor")
 	buttons                            = map[win.HWND]*action{}
 	buttonProc                         = windows.NewCallback(handleButton)
-	previous, next                     win.HWND
 	hover                              win.HWND
 	small, normal, bold, large, symbol win.HFONT
 	height                             int32
@@ -185,36 +184,24 @@ func layout() {
 	trayButton = button(mainWindow, trayID, "Close to tray", "", 668, 0, 160)
 	updateSwitch(startupButton, startWithWindows)
 	updateSwitch(trayButton, closeToTray)
-	previous = button(mainWindow, prevID, "Back", "", 620, 0, 68)
-	next = button(mainWindow, nextID, "Next", "", 760, 0, 68)
 	button(popup, openID, "View cooldowns", "", 20, 113, 156)
 	button(popup, dismissID, "Dismiss", "", 310, 113, 100)
 }
 
 func render() {
-	pages := max(1, (len(timers)+pageSize-1)/pageSize)
-	page = min(max(0, page), pages-1)
-	newHeight := tableBottom() + 96
-	if pages > 1 {
-		newHeight += 46
+	if len(timers) <= visibleRows {
+		wheelDelta = 0
+		if dragging {
+			win.ReleaseCapture()
+		}
 	}
+	scrollTo(firstRow)
+	newHeight := tableBottom() + 96
 	if newHeight != height {
 		height = newHeight
 		win.SetWindowPos(mainWindow, 0, 0, 0, width, height, win.SWP_NOMOVE|win.SWP_NOZORDER|win.SWP_NOACTIVATE)
-		for i, h := range []win.HWND{previous, next} {
-			win.SetWindowPos(h, 0, 620+int32(i)*140, height-126, 68, 36, win.SWP_NOZORDER|win.SWP_NOACTIVATE)
-		}
 		win.SetWindowPos(startupButton, 0, 457, height-65, 200, 36, win.SWP_NOZORDER|win.SWP_NOACTIVATE)
 		win.SetWindowPos(trayButton, 0, 668, height-65, 160, 36, win.SWP_NOZORDER|win.SWP_NOACTIVATE)
-	}
-	if pages > 1 {
-		win.ShowWindow(previous, win.SW_SHOW)
-		win.ShowWindow(next, win.SW_SHOW)
-		win.EnableWindow(previous, page > 0)
-		win.EnableWindow(next, page+1 < pages)
-	} else {
-		win.ShowWindow(previous, win.SW_HIDE)
-		win.ShowWindow(next, win.SW_HIDE)
 	}
 	win.InvalidateRect(mainWindow, nil, false)
 }
@@ -240,7 +227,7 @@ func paint(h win.HWND) {
 }
 
 func tableBottom() int32 {
-	return int32(200 + min(pageSize, max(3, len(timers)))*rowHeight)
+	return int32(200 + min(visibleRows, max(3, len(timers)))*rowHeight)
 }
 
 func (d surface) dashboard() {
@@ -263,14 +250,14 @@ func (d surface) dashboard() {
 	for i, s := range []string{"Recipe", "Character", "Alerts", "Availability"} {
 		d.label(s, []int32{48, 340, 526, 667}[i], 158, 142, 40, small, secondary, 0)
 	}
-	for i := 0; i < pageSize; i++ {
-		idx := page*pageSize + i
+	for i := 0; i < visibleRows; i++ {
+		idx := firstRow + i
 		if idx >= len(timers) {
 			break
 		}
 		t := timers[idx]
 		y := int32(199 + i*rowHeight)
-		d.box(44, y, 768, 1, 0, border, border)
+		d.box(44, y, 754, 1, 0, border, border)
 		d.label(t.recipe, 48, y, 278, rowHeight, bold, primary, 0)
 		d.label(t.character, 340, y, 170, rowHeight, normal, secondary, 0)
 		icon, mode := "\uea8f", "On"
@@ -285,7 +272,7 @@ func (d surface) dashboard() {
 			d.label("Ready", 695, y, 58, rowHeight, bold, mint, 0)
 		} else {
 			d.label(fmt.Sprintf("%02d:%02d:%02d", left/3600, left/60%60, left%60), 667, y+6, 144, 24, bold, 0xffcd78, 0)
-			d.label(time.Unix(t.ready, 0).Format("Jan 2, 3:04 PM"), 667, y+30, 144, 20, small, secondary, 0)
+			d.label(time.Unix(t.ready, 0).Format("Jan 2, 3:04 PM"), 667, y+30, 132, 20, small, secondary, 0)
 		}
 	}
 	if len(timers) == 0 {
@@ -294,7 +281,13 @@ func (d surface) dashboard() {
 	}
 	d.label(status, 29, height-76, 420, 26, small, secondary, 0)
 	d.label("Use /reload or log out to sync new crafts.", 29, height-49, 420, 24, small, secondary, 0)
-	if len(timers) > pageSize {
-		d.label(fmt.Sprintf("%d / %d", page+1, (len(timers)+pageSize-1)/pageSize), 688, height-126, 72, 36, small, secondary, win.DT_CENTER)
+	if len(timers) > visibleRows {
+		top, size := thumb(len(timers), firstRow)
+		d.box(trackX, trackY, 8, trackHeight, 4, 0x303e50, 0x303e50)
+		color := 0x859ab3
+		if dragging {
+			color = mint
+		}
+		d.box(trackX, top, 8, size, 4, color, color)
 	}
 }
