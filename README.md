@@ -38,6 +38,23 @@ World of Warcraft/_forever_/Interface/AddOns/CraftCooldownAlert/
 
 `CraftCooldownAlert.toc` must sit directly inside the `CraftCooldownAlert` folder.
 
+## Optional Windows desktop alerts
+
+[Download CraftCooldownAlert.exe for Windows x64](https://github.com/itsbreaded/CraftCooldownAlert/releases/download/companion-v1.0.0/CraftCooldownAlert.exe) and save it to a writable folder. Run it to see local ready times, live countdowns, and the latest WoW save time. **Test notification** shows a 20-second popup and plays the Windows exclamation sound. Click the blue clock in the system tray or run the EXE again to reopen the window. Right-click the clock to exit.
+
+- **Start with Windows** launches the app in the tray when you sign in. It defaults to off. If you move the EXE, switch this off and back on from its new location.
+- **Close to tray** keeps alerts running when you click X or press Alt+F4. It defaults to on. Turn it off to exit the app when you close the dashboard.
+
+Log in to each character once. The addon updates timers in memory when you craft. WoW writes them to disk on logout, clean exit, or `/reload`. Use `/reload` to sync while staying logged in. A crash can leave the previous save in place.
+
+The companion checks GitHub on launch and every six hours. **Check for updates** runs a manual check. A newer stable companion release installs automatically after verification against the GitHub SHA-256 digest and the embedded Ed25519 public key. The app restarts in place, preserving tray mode and settings. These updates never change the WoW addon. The signature is for the companion updater, not a Windows Authenticode certificate.
+
+The app checks all accounts every 10 seconds. It follows character and recipe alert settings from the last save. Suppressed or previously announced recipes stay visible as **Ready (silent)** until you start a new cooldown. It can also notify while WoW is running, so you may hear both alerts. On launch or wake it catches up on overdue deadlines once. The app displays its own popup, so Windows notification banners are optional. Desktop alert history stays in `%LOCALAPPDATA%\CraftCooldownAlert\notifications.txt` and never changes the game files.
+
+The EXE finds the game when placed anywhere under `_forever_` or when WoW is in the default Program Files (x86) location. Otherwise pass the full path to the `_forever_` folder as its first argument.
+
+To build from source on Windows with Go 1.25 or later, run `./companion/build.ps1 -Test` in PowerShell. Copy `dist/CraftCooldownAlert.exe` wherever you want to keep it. The companion is separate from the addon ZIP.
+
 ## Commands
 
 | Command | Action |

@@ -1,0 +1,47 @@
+name: Companion release
+
+on:
+  push:
+    tags:
+      - 'companion-v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: companion
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache-dependency-path: companion/go.sum
+      - name: Validate version and notes
+        run: |
+          if ($env:GITHUB_REF_NAME -cnotmatch '^companion-v((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))$') { throw 'Invalid tag' }
+          $version = $Matches[1]
+          if ((Get-Content update.go) -cnotcontains ('var version = "' + $version + '"')) { throw 'Version mismatch' }
+          if (!(Test-Path "../docs/companion/$version.md")) { throw 'Missing release notes' }
+          "VERSION=$version" >> $env:GITHUB_ENV
+      - name: Test and build Windows x64
+        run: |
+          go vet ./...
+          if ($LASTEXITCODE) { throw 'Vet failed' }
+          ./build.ps1 -Test
+      - name: Sign update
+        env:
+          COMPANION_SIGNING_SEED: ${{ secrets.COMPANION_SIGNING_SEED }}
+        run: go run ./cmd/sign $env:VERSION ../dist/CraftCooldownAlert.exe
+      - name: Publish companion without changing the latest addon release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create $env:GITHUB_REF_NAME --verify-tag --latest=false --title "Craft Cooldown Alert Companion $env:VERSION" --notes-file "../docs/companion/$env:VERSION.md" ../dist/CraftCooldownAlert.exe ../dist/CraftCooldownAlert.exe.sig
