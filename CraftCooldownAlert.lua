@@ -106,24 +106,34 @@ local function ReadCooldown(entry)
             end
         end
 
-        if spActive then return true, spStart, spDuration end
-        if legacyActive then return true, legacyStart, legacyDuration end
+        -- A global cooldown on one source can mask a real timer on another.
+        if spActive and spDuration and spDuration >= MIN_REAL_COOLDOWN then
+            return true, spStart, spDuration
+        end
+        if legacyActive and legacyDuration >= MIN_REAL_COOLDOWN then
+            return true, legacyStart, legacyDuration
+        end
 
         -- Some item cooldowns live on the item's use spell instead of the item.
+        local spellActive, spellStart, spellDuration
         if C_Item and C_Item.GetItemSpell and C_Spell and C_Spell.GetSpellCooldown then
             local spellOk, _, spellID = pcall(C_Item.GetItemSpell, entry.itemID)
             if spellOk and type(spellID) == "number" and not IsSecret(spellID) then
                 local cdOk, info = pcall(C_Spell.GetSpellCooldown, spellID)
                 if cdOk then
-                    local spellActive, spellStart, spellDuration = ParseCooldownInfo(info)
-                    if spellActive then return true, spellStart, spellDuration end
+                    spellActive, spellStart, spellDuration = ParseCooldownInfo(info)
+                    if spellActive and (not spellDuration or spellDuration >= MIN_REAL_COOLDOWN) then
+                        return true, spellStart, spellDuration
+                    end
                 end
             end
         end
 
+        if spActive then return true, spStart, spDuration end
+        if legacyActive then return true, legacyStart, legacyDuration end
+        if spellActive ~= nil then return spellActive, spellStart, spellDuration end
         if spActive ~= nil then return spActive, spStart, spDuration end
-        if legacyActive ~= nil then return legacyActive, legacyStart, legacyDuration end
-        return nil
+        return legacyActive, legacyStart, legacyDuration
     end
 
     if not C_Spell or not C_Spell.GetSpellCooldown then return nil end
@@ -291,6 +301,18 @@ local function EnsureCurrentChar()
     local key = (UnitGUID and UnitGUID("player")) or (name .. "-" .. realm)
     local chars = shared.chars
     local char = chars[key]
+    -- An alt can suppress this character's alert while its local DB is offline.
+    -- Match the saved cycle before replacing the shared snapshot.
+    if type(char) == "table" and type(char.cooldowns) == "table" then
+        for _, entry in ipairs(ENTRIES) do
+            local state = char.cooldowns[entry.key]
+            if entry.deadline and type(state) == "table" and state.suppressed == true
+                and tonumber(state.readyAt) == entry.deadline then
+                entry.suppressed = true
+                db.trackers[entry.key].suppressed = true
+            end
+        end
+    end
     -- Old saves used only the first name and often had an empty realm.
     -- Inherit the checkbox, but rebuild timers from this character's own data.
     for _, old in ipairs({ name .. "-" .. realm, first .. "-" .. realm, first .. "-" }) do
@@ -385,7 +407,6 @@ local function CheckEntry(entry, nowEpoch, nowUp, canAnnounce)
             -- A real cooldown is running: this starts a new readiness cycle,
             -- so any suppression from the previous cycle is cleared.
             entry.active = true
-            entry.remaining = remaining
             entry.deadline = nowEpoch + remaining
             local state = db.trackers[entry.key]
             state.readyAt = entry.deadline
@@ -403,14 +424,12 @@ local function CheckEntry(entry, nowEpoch, nowUp, canAnnounce)
         -- Secret cooldown values (combat). isActive stays readable.
         if active then
             entry.active = true
-            entry.remaining = entry.deadline and (entry.deadline - nowEpoch) or nil
             return false
         end
     end
 
     -- No real cooldown is running.
     entry.active = false
-    entry.remaining = 0
     ClearDeadline(entry)
 
     if AlertAllowed(entry, canAnnounce) then
@@ -510,9 +529,6 @@ local function GetEntryStatus(entry, now, ignoreAlerts)
     if entry.active then
         if entry.deadline and entry.deadline > now then
             return "|cffffff00" .. FormatRemaining(entry.deadline - now) .. "|r"
-        end
-        if entry.remaining and entry.remaining > 0 then
-            return "|cffffff00" .. FormatRemaining(entry.remaining) .. "|r"
         end
         return "|cffffff00On cooldown|r"
     end

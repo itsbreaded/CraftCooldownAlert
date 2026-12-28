@@ -26,9 +26,9 @@ C_Spell = { GetSpellCooldown = function(id)
 end }
 CraftCooldownAlertShared = { chars = { ["Its-"] = { tracking = false } } }
 
-local function login()
+local function login(saved)
     local ns = {}
-    CraftCooldownAlertDB = nil
+    CraftCooldownAlertDB = saved
     assert(loadfile("CraftCooldownAlert.lua"))("CraftCooldownAlert", ns)
     driver:OnEvent("PLAYER_LOGIN")
     driver:OnEvent("PLAYER_ENTERING_WORLD")
@@ -36,6 +36,7 @@ local function login()
 end
 
 local ns = login()
+local breadedDB = ns.DB
 local chars = ns.Shared.chars
 local char = chars[ns.CurrentCharKey]
 assert(not chars["Its-"] and char.name == "Its Breaded" and char.class == "MAGE")
@@ -62,7 +63,60 @@ ns.SetCharTracking("Player-Breaded", false)
 now = 201
 ns.Evaluate()
 assert(#messages == 0 and char.cooldowns.mooncloth.readyAt == 1200)
+local remote
+ns.ShowAlert = function(entries) remote = entries[1] end
 ns.SetCharTracking("Player-Breaded", true)
 ns.Evaluate()
 assert(#messages == 1 and messages[1]:find("Mooncloth %(Its Breaded%)"))
+assert(remote.remote and remote.entryKey == "mooncloth")
+ns.SuppressEntry(remote)
+
+-- The item and its use spell can report different cooldowns.
+C_SkillInfo = { GetSkillLineInfoByID = function(id)
+    if id == 165 then return { rank = 250 } end
+end }
+C_Item = { GetItemCount = function() return 1 end,
+    GetItemSpell = function() return "Salt Shaker", 999 end }
+local useCooldown = { isActive = true, startTime = now, duration = 3600 }
+C_Spell.GetSpellCooldown = function(id)
+    assert(id == 999)
+    return useCooldown
+end
+C_Spell.GetItemCooldown = function()
+    return { isActive = true, startTime = now, duration = 1.5 }
+end
+driver:OnEvent("SKILL_LINES_CHANGED")
+local salt = ns.Entries[4]
+assert(salt.deadline == time() + 3600 and #messages == 1)
+C_Item.GetItemCooldown = function() return now, 1800 end
+useCooldown = { isActive = false, startTime = 0, duration = 0 }
+ns.Evaluate()
+assert(salt.deadline == time() + 1800 and #messages == 1)
+C_Item.GetItemCooldown = nil
+C_Spell.GetItemCooldown = nil
+now = now + 1800
+useCooldown = nil
+ns.Evaluate()
+assert(ns.GetEntryStatus(salt, time()):find("On cooldown") and #messages == 1)
+useCooldown = { isActive = false, startTime = 0, duration = 0 }
+ns.Evaluate()
+ns.Evaluate()
+assert(salt.active == false and #messages == 2 and messages[2]:find("Salt Shaker"))
+
+-- Dismissing another character's alert applies only to that cooldown cycle.
+surname, known = "Breaded", { [18560] = true }
+C_SkillInfo = nil
+local moon = { isActive = false, startTime = 0, duration = 0 }
+C_Spell.GetSpellCooldown = function(id) assert(id == 18560) return moon end
+ns = login(breadedDB)
+now = now + 4
+ns.Evaluate()
+assert(#messages == 2 and breadedDB.trackers.mooncloth.suppressed)
+moon = { isActive = true, startTime = now, duration = 100 }
+ns.Evaluate()
+assert(not breadedDB.trackers.mooncloth.suppressed)
+now = now + 101
+moon.isActive = false
+ns.Evaluate()
+assert(#messages == 3 and messages[3]:find("Mooncloth"))
 print("Tracking checks passed")

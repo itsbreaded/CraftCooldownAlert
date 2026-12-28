@@ -21,6 +21,7 @@ See which characters can craft now, when each cooldown ends, and what you could 
 - Tracks known profession cooldowns (Tailoring, Alchemy, Leatherworking, item-based cooldowns such as the Salt Shaker, and the classic transmutes).
 - Detects your known recipes and profession skill ranks, so only cooldowns you can actually use are alerted.
 - Screen flash plus a chat announcement when one or more cooldowns finish. During combat the fullscreen flash and popup are skipped, so only the chat line is posted.
+- Click **Suppress** to dismiss the current alerts, even for another character. Switching characters keeps those alerts dismissed until the next cooldown cycle.
 - `/cca` window listing every tracked cooldown with its remaining time; untick anything you do not want to see. Settings and window position are saved per character.
 - Click **Craft** under a known recipe's timer to make one item. Hover for bag counts and missing quantities. When the profession is closed, click **Open** first, then **Craft** in the same row. Salt Shaker uses a **Use** button. Recipe checkboxes control alerts independently of crafting.
 - The crafting window closes in combat. Use `/cca status` to check timers during combat.

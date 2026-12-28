@@ -232,8 +232,8 @@ function ns.PruneAlert()
     local kept, seen = {}, {}
     for _, entry in ipairs(alertEntries) do
         local char = entry.remote and ns.Shared.chars[entry.charKey]
-        if entry.key == "__test" or (char and char.tracking)
-            or (not entry.remote and entry.known and entry.enabled and not entry.active) then
+        if entry.key == "__test" or (char and char.tracking ~= false)
+            or (not entry.remote and entry.known and entry.enabled and entry.itemCount ~= 0 and not entry.active) then
             kept[#kept + 1] = entry
             if entry.key then seen[entry.key] = true end
         end
@@ -361,7 +361,7 @@ local function CharacterDetails(char, now)
     local names, times = {}, {}
     local ready = 0
     for _, entry in ipairs(ns.Entries) do
-        local state = char.cooldowns and char.cooldowns[entry.key]
+        local state = type(char.cooldowns) == "table" and char.cooldowns[entry.key]
         if type(state) == "table" and state.known then
             names[#names + 1] = entry.name
             times[#times + 1] = CooldownStatusText(state, now)
